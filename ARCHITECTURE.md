@@ -111,7 +111,7 @@ server/                   Separate npm package (own package.json, lockfile, node
   routes/
     index.js              The route TABLE — one row per client event (validate, guard, handler)
     register.js           The pipeline every row runs: rate limit -> validate -> guard -> handler
-    guards.js             NONE / ROOM_MEMBER / ROOM_MEMBER_SILENT
+    guards.js             NONE / ROOM_MEMBER / ROOM_MEMBER_SILENT / ROOM_MEMBER_CACHED / ROOM_MEMBER_PASS
     room.js               createRoom, joinRoom, playerLeave — own their refusals
     cells.js              openCell, chordCell, toggleFlag, resetGame, emitConfetti
     social.js             sendEmote, cellHover — rate-limited, refused silently
@@ -120,7 +120,7 @@ server/                   Separate npm package (own package.json, lockfile, node
   validation.js           Pure socket payload validators (limits, coords, membership)
   data/
     keys.js               Every Redis key and TTL. Nothing else builds a key by hand
-    locks.js              SET NX lease mechanics, shared by every repo that takes one
+    locks.js              In-process queue + SET NX lease mechanics, shared by every repo that takes one
     roomRepo.js           All room reads/writes, incl. boards (stored encoded), players list and locks
     playerRepo.js         All player reads/writes
     sessionRepo.js        Browser sessions, mapping a stable id onto the current socket
@@ -411,6 +411,23 @@ tightly as the shared state allows: co-op players genuinely share one board, but
 the PVP key is per **player** and the daily key per **attempt**, because those
 own separate fields and must never wait on each other. The mechanics are one
 implementation in `data/locks.js`; each repo only decides which key.
+
+Contenders for a key **in this process queue in memory** and reach Redis one at
+a time; only the head of the queue issues `SET NX`. Every socket lives in this
+one process (no socket.io Redis adapter), so that is nearly all contention, and
+polling `SET NX` with backoff instead cost a Redis operation every few
+milliseconds per waiter on a plan metered in ops/sec. The Redis lock stays
+underneath for anything outside the process, and a queue turn is given up after
+the lease even if its move never settles, so a hung move costs one lease, as it
+always did.
+
+**What a click costs** (`tests/redisCost.test.js`, measured on the second click
+of a burst): a co-op open is at most 6 commands, a PVP open 7, a flag 5. The
+board actions reuse a membership admission (`ROOM_MEMBER_PASS`) and the mode it
+read, scores land as `HINCRBY`, a move passes the roster it read under its lock
+to the scoreboard, and the scoreboard a move triggers is coalesced per room
+(`queuePlayerStatsUpdate`: sent at once, then at most once per 500ms with fresh
+scores) because each send reads every player's record.
 
 Players are keyed by socket id, so a reconnect is a new player row. That is why
 a returning browser is identified by its **session** (rooms) or its **daily

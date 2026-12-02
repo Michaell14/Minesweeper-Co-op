@@ -55,6 +55,7 @@ jest.mock('../utils/initializeRedisClient', () => ({
 }));
 
 const roomRepo = require('../data/roomRepo');
+const { cancelQueuedStatsUpdates, STATS_COALESCE_MS } = require('../utils/playerUtils');
 const { createEmptyBoard, revealFrom } = require('../domain/board');
 const { encodeBoard, decodeBoard } = require('../domain/boardCodec');
 const { generateBoard } = require('../domain/boardGen');
@@ -124,6 +125,8 @@ const hoverBurst = async (listener, count) => {
 };
 
 beforeEach(() => {
+    // A scoreboard send left queued by the last test would land in this one's count.
+    cancelQueuedStatsUpdates();
     mockRedis.flush();
     mockCommands.length = 0;
     strayReads.length = 0;
@@ -412,5 +415,71 @@ describe('a 16x16 click', () => {
         // One JSON board alone was ~17KB, and this reply holds all three.
         expect(largestReply()).toBeLessThan(2 * 1024);
         expect(bytesMoved()).toBeLessThan(3 * 1024);
+    });
+});
+
+/**
+ * What a click COUNTS. The plan is metered in operations per second, and a
+ * fast player clicks several times a second, so the number of commands per
+ * click is the budget that matters at peak. A co-op open used to cost 13 and
+ * a PVP open 19: the membership check and the mode re-read on every click,
+ * the score read back before writing it, the scoreboard read per player per
+ * click. Measured on the SECOND click, which is what a burst is made of.
+ */
+describe('a click in a burst', () => {
+    const commandsFor = async (seed, event, first, second) => {
+        seed(quietBoard());
+        const { socket } = aliceSocket();
+        await clickAs(socket, event, ...first);
+        mockCommands.length = 0;
+
+        await clickAs(socket, event, ...second);
+        return mockCommands.map(([command]) => command);
+    };
+
+    test.each([
+        ['co-op', seedCoopGame, 6],
+        ['pvp', seedRace, 7],
+    ])('in %s, an open costs at most %i commands', async (_mode, seed, budget) => {
+        const commands = await commandsFor(seed, CLIENT_EVENTS.OPEN_CELL, [0, 0], [0, 1]);
+
+        expect(commands.length).toBeLessThanOrEqual(budget);
+    });
+
+    test.each([
+        ['co-op', seedCoopGame, 5],
+        ['pvp', seedRace, 5],
+    ])('in %s, a flag costs at most %i commands', async (_mode, seed, budget) => {
+        const commands = await commandsFor(seed, CLIENT_EVENTS.TOGGLE_FLAG, [0, 0], [0, 1]);
+
+        expect(commands.length).toBeLessThanOrEqual(budget);
+    });
+
+    test.each([
+        ['co-op', seedCoopGame],
+        ['pvp', seedRace],
+    ])('in %s, membership and mode are not proven again', async (_mode, seed) => {
+        const commands = await commandsFor(seed, CLIENT_EVENTS.OPEN_CELL, [0, 0], [0, 1]);
+
+        expect(commands).not.toContain('exists');
+        expect(commands).not.toContain('hGet');
+    });
+});
+
+describe('the scoreboard during a burst', () => {
+    const statsSent = () => mockEmit.mock.calls.filter(([event]) => event === SERVER_EVENTS.PLAYER_STATS_UPDATE);
+
+    test('goes out at once, then once more when the burst ends, with the final score', async () => {
+        seedCoopGame(quietBoard());
+        const { socket } = aliceSocket();
+
+        for (const col of [0, 1, 2, 3]) await clickAs(socket, CLIENT_EVENTS.OPEN_CELL, 0, col);
+        expect(statsSent()).toHaveLength(1);
+
+        await new Promise((resolve) => setTimeout(resolve, STATS_COALESCE_MS + 50));
+
+        expect(statsSent()).toHaveLength(2);
+        const alice = statsSent().at(-1)[1].find((player) => player.name === 'Alice');
+        expect(alice.score).toBe(4);
     });
 });

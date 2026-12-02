@@ -58,6 +58,16 @@ const setScore = (socketId, score) => setFields(socketId, { score: score.toStrin
 
 const resetScore = (socketId) => setFields(socketId, { score: '0' });
 
+/**
+ * Adds to the score in ONE command (HINCRBY). A move used to read the score
+ * and write it back, two operations per scoring click, and needed its lock to
+ * keep two clicks from one player from losing a point; an increment cannot.
+ */
+const incrementScore = async (socketId, by) => {
+    const client = await redisClient;
+    return await client.hIncrBy(playerKey(socketId), 'score', by);
+};
+
 module.exports = {
     exists,
     getState,
@@ -71,4 +81,5 @@ module.exports = {
     getScore,
     setScore,
     resetScore,
+    incrementScore,
 };

@@ -53,6 +53,50 @@ const ACTION_LOCK_MAX_RETRY_MS = 50;
 const ACTION_LOCK_MAX_WAIT_MS = (ACTION_LOCK_TTL_SECONDS + 2) * 1000;
 
 /**
+ * The tail of each key's in-process queue. Every socket lives in this one
+ * process (there is no socket.io Redis adapter), so nearly all contention for
+ * a key is local: two co-op players clicking at once, or one player's quick
+ * double click. Those contenders wait here, in memory, and reach Redis one at
+ * a time, instead of polling SET NX every few milliseconds — each poll was a
+ * Redis operation, and the plan is metered in operations per second. The
+ * Redis lock stays underneath for anything outside this process (a dyno
+ * restart overlapping the old one).
+ */
+const localTails = new Map();
+
+/** How many callers in this process are queued behind another's turn, for tests to watch. */
+let localWaiting = 0;
+const localWaiters = () => localWaiting;
+
+/**
+ * Waits for this process's earlier holders of `key`, then returns a release.
+ * A turn is given up after the lease even if `fn` never settles, so a hung
+ * move costs the queue one lease, as it costs Redis contenders, not forever.
+ */
+const takeLocalTurn = async (key) => {
+    const previous = localTails.get(key) || Promise.resolve();
+    let release;
+    const turn = new Promise((resolve) => { release = resolve; });
+    const tail = previous.then(() => turn);
+    localTails.set(key, tail);
+
+    localWaiting++;
+    try {
+        await previous;
+    } finally {
+        localWaiting--;
+    }
+    const lease = setTimeout(release, ACTION_LOCK_TTL_SECONDS * 1000);
+    lease.unref?.();
+
+    return () => {
+        clearTimeout(lease);
+        release();
+        if (localTails.get(key) === tail) localTails.delete(key);
+    };
+};
+
+/**
  * Runs `fn` with an action lock held.
  *
  * A board is one hash field, so overlapping moves silently erase each other's
@@ -74,26 +118,32 @@ const ACTION_LOCK_MAX_WAIT_MS = (ACTION_LOCK_TTL_SECONDS + 2) * 1000;
 const withLock = async (key, owner, fn) => {
     const deadline = Date.now() + ACTION_LOCK_MAX_WAIT_MS;
     const token = lockToken(owner);
-    let retryMs = ACTION_LOCK_FIRST_RETRY_MS;
-    let held = false;
-
-    do {
-        held = Boolean(await acquireLock(key, token, ACTION_LOCK_TTL_SECONDS));
-        if (held) break;
-        await sleep(retryMs);
-        retryMs = Math.min(retryMs * 2, ACTION_LOCK_MAX_RETRY_MS);
-    } while (Date.now() < deadline);
-
-    if (!held) {
-        throw new Error(`Lock ${key} never came free; action refused rather than run unlocked`);
-    }
+    const releaseLocalTurn = await takeLocalTurn(key);
 
     try {
-        return await fn();
+        let retryMs = ACTION_LOCK_FIRST_RETRY_MS;
+        let held = false;
+
+        do {
+            held = Boolean(await acquireLock(key, token, ACTION_LOCK_TTL_SECONDS));
+            if (held) break;
+            await sleep(retryMs);
+            retryMs = Math.min(retryMs * 2, ACTION_LOCK_MAX_RETRY_MS);
+        } while (Date.now() < deadline);
+
+        if (!held) {
+            throw new Error(`Lock ${key} never came free; action refused rather than run unlocked`);
+        }
+
+        try {
+            return await fn();
+        } finally {
+            // Ownership-checked: `fn` can outlive the lease.
+            await releaseLockIfOwned(key, token);
+        }
     } finally {
-        // Ownership-checked: `fn` can outlive the lease.
-        await releaseLockIfOwned(key, token);
+        releaseLocalTurn();
     }
 };
 
-module.exports = { acquireLock, releaseLock, releaseLockIfOwned, withLock };
+module.exports = { acquireLock, releaseLock, releaseLockIfOwned, withLock, localWaiters };

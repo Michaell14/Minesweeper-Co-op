@@ -8,6 +8,7 @@ jest.mock('../utils/initializeClient', () => ({
 }));
 
 const { createFakeRedis } = require('./setup/fakeRedis');
+const { lockWaits } = require('./setup/lockAssertions');
 const mockRedis = createFakeRedis();
 
 jest.mock('../utils/initializeRedisClient', () => ({
@@ -52,9 +53,9 @@ const whileResetWaits = async (change) => {
         await unblock;
     });
     await acquired;
-    const attempts = mockRedis.locksTaken().length;
+    const attempts = lockWaits(mockRedis);
     const reset = resetMyBoard(hostRequest);
-    while (mockRedis.locksTaken().length === attempts) await tick();
+    while (lockWaits(mockRedis) === attempts) await tick();
     await change();
     release();
     await Promise.all([holder, reset]);
@@ -149,9 +150,9 @@ test('a rematch waits until a reconnect has finished restoring its old snapshot'
     });
     await acquired;
     jest.clearAllMocks();
-    const attempts = mockRedis.locksTaken().length;
+    const attempts = lockWaits(mockRedis);
     const rematch = pvpRematch(hostRequest);
-    while (mockRedis.locksTaken().length === attempts) await tick();
+    while (lockWaits(mockRedis) === attempts) await tick();
     expect(events('pvpRematchStarted')).toHaveLength(0);
     release();
     await Promise.all([reconnect, rematch]);

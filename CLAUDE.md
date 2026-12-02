@@ -76,7 +76,7 @@ Backend deps install separately: `npm --prefix server install`.
 | Join/leave, scores, disconnects | `server/utils/playerUtils.js` |
 | Redis schema / any data access | `server/data/keys.js` and the repos beside it (`roomRepo`, `playerRepo`, `sessionRepo`, `dailyRepo`) |
 | How a board is stored in Redis (the encoding, legacy JSON reads) | `server/domain/boardCodec.js`, called only by `roomRepo` and `dailyRepo`; per-click byte budget in `server/tests/redisCost.test.js` |
-| Lock mechanics (lease, backoff, release) | `server/data/locks.js` — one implementation; each repo only picks the key |
+| Lock mechanics (in-process queue, lease, backoff, release) | `server/data/locks.js` — one implementation; each repo only picks the key. Same-process contenders wait in memory, not by polling Redis: the plan is metered in ops/sec |
 | Client state | `state/` (one slice per concern); import from `@/app/store` |
 | Design system (buttons, inputs, panels, dialogs, table, icons) | `components/ds/`; barrel at `components/ds/index.ts` |
 | Colours, type scale, spacing, border width | `app/tokens.css`, surfaced to Tailwind in `tailwind.config.ts` |

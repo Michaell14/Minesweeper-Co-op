@@ -76,7 +76,8 @@ const savedBoard = () => {
     return call ? decodeBoard(call[1].board) : null;
 };
 
-const scoreWrites = () => client.hSet.mock.calls.filter((c) => c[0] === `player:${SOCKET}` && c[1].score);
+/** Score writes, as [key, field, increment]: a move adds to the score (HINCRBY), never rewrites it. */
+const scoreWrites = () => client.hIncrBy.mock.calls.filter((c) => c[0] === `player:${SOCKET}` && c[1] === 'score');
 
 beforeEach(async () => {
     client = await redisClient;
@@ -104,7 +105,7 @@ describe('the first click on a room', () => {
         roomStateWith(createEmptyBoard(4, 4), { initialized: 'false', numMines: '2' });
 
     test('generates the board and marks the room initialized', async () => {
-        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState(), '0');
+        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState());
 
         const init = client.hSet.mock.calls.find((c) => c[1] && c[1].initialized);
         expect(init[0]).toBe(`room:${ROOM}`);
@@ -116,13 +117,13 @@ describe('the first click on a room', () => {
         for (let attempt = 0; attempt < 10; attempt++) {
             jest.clearAllMocks();
             client.hSet.mockResolvedValue(1);
-            await coop.openCell(2, 2, ROOM, SOCKET, firstClickState(), '0');
+            await coop.openCell(2, 2, ROOM, SOCKET, firstClickState());
             expect(savedBoard()[2][2].isMine).toBe(false);
         }
     });
 
     test('sends the whole board rather than a cell list', async () => {
-        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState(), '0');
+        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState());
 
         expect(emitted('boardUpdate')).not.toBeNull();
         expect(emitted('updateCells')).toBeNull();
@@ -131,7 +132,7 @@ describe('the first click on a room', () => {
     test('the board it sends carries no mine positions', async () => {
         generateBoard.mockImplementationOnce(unfinishedOpening);
 
-        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState(), '0');
+        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState());
 
         expect(mockEmit).not.toHaveBeenCalledWith('gameWon');   // the game goes on
         const board = emitted('boardUpdate');
@@ -141,15 +142,15 @@ describe('the first click on a room', () => {
     });
 
     test('scores every cell the opening cascade revealed, not one for the click', async () => {
-        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState(), '0');
+        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState());
 
         const opened = savedBoard().flat().filter((cell) => cell.isOpen).length;
         expect(opened).toBeGreaterThan(1);            // it really did cascade
-        expect(scoreWrites()).toEqual([[`player:${SOCKET}`, { score: String(opened) }]]);
+        expect(scoreWrites()).toEqual([[`player:${SOCKET}`, 'score', opened]]);
     });
 
     test('releases the init lock', async () => {
-        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState(), '0');
+        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState());
 
         expect(client.del).toHaveBeenCalledWith(`init_lock:${ROOM}`);
     });
@@ -166,7 +167,7 @@ describe('the first click on a room', () => {
             field === 'initialized' ? 'false' : null            // ...and never comes good
         );
 
-        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState(), '0');
+        await coop.openCell(1, 1, ROOM, SOCKET, firstClickState());
 
         expect(client.hSet).not.toHaveBeenCalledWith(`room:${ROOM}`, expect.objectContaining({
             board: expect.anything(),
@@ -179,7 +180,7 @@ describe('the first click on a room', () => {
 
 describe('a later click on an initialised board', () => {
     test('opens the cell and sends an incremental update', async () => {
-        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard()), '0');
+        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard()));
 
         const updates = emitted('updateCells');
         expect(updates).toHaveLength(1);
@@ -188,9 +189,9 @@ describe('a later click on an initialised board', () => {
     });
 
     test('awards one point for a click that opens exactly one cell', async () => {
-        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard()), '4');
+        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard()));
 
-        expect(client.hSet).toHaveBeenCalledWith(`player:${SOCKET}`, { score: '5' });
+        expect(scoreWrites()).toEqual([[`player:${SOCKET}`, 'score', 1]]);
     });
 
     test('awards a point per cell when the click cascades', async () => {
@@ -198,35 +199,35 @@ describe('a later click on an initialised board', () => {
         const board = playedBoard();
         board[0][0].nearbyMines = 0;
 
-        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(board), '4');
+        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(board));
 
         const opened = savedBoard().flat().filter((cell) => cell.isOpen).length;
         expect(opened).toBe(4);                        // (0,0) plus three neighbours
-        expect(client.hSet).toHaveBeenCalledWith(`player:${SOCKET}`, { score: '8' });
+        expect(scoreWrites()).toEqual([[`player:${SOCKET}`, 'score', 4]]);
     });
 
     test('persists the opened board', async () => {
-        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard()), '0');
+        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard()));
 
         expect(savedBoard()[0][0].isOpen).toBe(true);
     });
 
     test('opening a mine ends the game and names the player', async () => {
-        await coop.openCell(3, 3, ROOM, SOCKET, roomStateWith(playedBoard()), '0');
+        await coop.openCell(3, 3, ROOM, SOCKET, roomStateWith(playedBoard()));
 
         expect(mockEmit).toHaveBeenCalledWith('gameOver', 'Alice');
         expect(client.hSet).toHaveBeenCalledWith(`room:${ROOM}`, expect.objectContaining({ gameOver: 'true', gameOverName: 'Alice' }));
     });
 
     test('opening a mine pushes a revealed board, or the UI could not draw the mines', async () => {
-        await coop.openCell(3, 3, ROOM, SOCKET, roomStateWith(playedBoard()), '0');
+        await coop.openCell(3, 3, ROOM, SOCKET, roomStateWith(playedBoard()));
 
         const board = emitted('boardUpdate');
         expect(board.flat().some((cell) => cell.isMine === true)).toBe(true);
     });
 
     test('opening a mine awards no point', async () => {
-        await coop.openCell(3, 3, ROOM, SOCKET, roomStateWith(playedBoard()), '0');
+        await coop.openCell(3, 3, ROOM, SOCKET, roomStateWith(playedBoard()));
 
         expect(scoreWrites()).toHaveLength(0);
     });
@@ -240,7 +241,7 @@ describe('clicks that must do nothing', () => {
         const board = playedBoard();
         mutate(board);
 
-        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(board), '0');
+        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(board));
 
         expect(mockEmit).not.toHaveBeenCalled();
         expect(scoreWrites()).toHaveLength(0);
@@ -250,7 +251,7 @@ describe('clicks that must do nothing', () => {
         ['the game is over', { gameOver: 'true' }],
         ['the game is won', { gameWon: 'true' }],
     ])('ignores a click once %s', async (_label, extra) => {
-        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard(), extra), '0');
+        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard(), extra));
 
         expect(mockEmit).not.toHaveBeenCalled();
     });
@@ -261,7 +262,7 @@ describe('clicks that must do nothing', () => {
         ['left of the board', 0, -1],
         ['right of the board', 0, 9],
     ])('ignores coordinates %s', async (_label, row, col) => {
-        await coop.openCell(row, col, ROOM, SOCKET, roomStateWith(playedBoard()), '0');
+        await coop.openCell(row, col, ROOM, SOCKET, roomStateWith(playedBoard()));
 
         expect(mockEmit).not.toHaveBeenCalled();
     });
@@ -284,13 +285,13 @@ describe('when another player is initialising the same room', () => {
             return null;
         });
 
-        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard(), { initialized: 'false' }), '0');
+        await coop.openCell(0, 0, ROOM, SOCKET, roomStateWith(playedBoard(), { initialized: 'false' }));
 
         expect(polls).toBeGreaterThan(0);
         // The loser generates no board of its own, but still scores its click.
         const init = client.hSet.mock.calls.find((c) => c[1] && c[1].initialized);
         expect(init).toBeUndefined();
-        expect(scoreWrites()).toEqual([[`player:${SOCKET}`, { score: '1' }]]);
+        expect(scoreWrites()).toEqual([[`player:${SOCKET}`, 'score', 1]]);
         expect(emitted('updateCells')).not.toBeNull();
     });
 });

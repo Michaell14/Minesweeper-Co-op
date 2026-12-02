@@ -1,21 +1,22 @@
 /**
  * Cell actions and the room-wide controls beside them. Every route is guarded
- * by ROOM_MEMBER and validated, so only the call is left. Mode dispatch lives
- * in `game/index.js`, which takes the matching lock.
+ * and validated, so only the call is left. Mode dispatch lives in
+ * `game/index.js`, which takes the matching lock; the cell actions hand it the
+ * mode their guard already read, so it costs no read of its own.
  */
 
 const { openCell, chordCell, toggleFlag } = require('../game');
 const { resetGame } = require('../utils/gameUtils');
 const { SERVER_EVENTS } = require('../../shared/events');
 
-const open = async ({ socket, payload }) =>
-    await openCell(payload.row, payload.col, payload.room, socket.id);
+const open = async ({ socket, payload, roomState }) =>
+    await openCell(payload.row, payload.col, payload.room, socket.id, roomState?.mode);
 
-const chord = async ({ socket, payload }) =>
-    await chordCell(payload.row, payload.col, payload.room, socket.id);
+const chord = async ({ socket, payload, roomState }) =>
+    await chordCell(payload.row, payload.col, payload.room, socket.id, roomState?.mode);
 
-const flag = async ({ socket, payload }) =>
-    await toggleFlag(payload.row, payload.col, payload.room, socket.id);
+const flag = async ({ socket, payload, roomState }) =>
+    await toggleFlag(payload.row, payload.col, payload.room, socket.id, roomState?.mode);
 
 const reset = async ({ payload }) => await resetGame(payload.room);
 

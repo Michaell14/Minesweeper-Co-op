@@ -80,6 +80,14 @@ const createFakeRedis = () => {
             return removed;
         },
 
+        hIncrBy: async (key, field, by) => {
+            await tick();
+            const hash = hashAt(key);
+            const next = (parseInt(hash[field] || '0', 10) || 0) + Number(by);
+            hash[field] = String(next);
+            return next;
+        },
+
         exists: async (key) => {
             await tick();
             return store.has(key) ? 1 : 0;

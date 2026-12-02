@@ -88,7 +88,7 @@ describe('openCell', () => {
         await openCell(3, 4, 'r1', 'sock-1');
 
         expect(coop.openCell).not.toHaveBeenCalled();
-        expect(pvp.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState, '7', roomState);
+        expect(pvp.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState, roomState);
     });
 
     test('routes a co-op room to the co-op module', async () => {
@@ -97,7 +97,7 @@ describe('openCell', () => {
         await openCell(3, 4, 'r1', 'sock-1');
 
         expect(pvp.openCell).not.toHaveBeenCalled();
-        expect(coop.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState, '7');
+        expect(coop.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState);
     });
 
     test('routes a room with no mode field to co-op', async () => {
@@ -109,12 +109,12 @@ describe('openCell', () => {
         expect(pvp.openCell).not.toHaveBeenCalled();
     });
 
-    test('reads the player score alongside room state', async () => {
+    test('does not read the player score: a move adds to it (HINCRBY) instead', async () => {
         withMode('co-op');
 
         await openCell(0, 0, 'r1', 'sock-1');
 
-        expect(client.hGet).toHaveBeenCalledWith('player:sock-1', 'score');
+        expect(client.hGet).not.toHaveBeenCalledWith('player:sock-1', 'score');
         expect(client.hGetAll).toHaveBeenCalledWith('room:r1');
     });
 
@@ -168,6 +168,19 @@ describe('what dispatch reads', () => {
 
         expect(client.hGet).toHaveBeenCalledWith('room:r1', 'mode');
     });
+
+    test.each([
+        ['openCell', (mode) => openCell(3, 4, 'r1', 'sock-1', mode)],
+        ['chordCell', (mode) => chordCell(1, 2, 'r1', 'sock-1', mode)],
+        ['toggleFlag', (mode) => toggleFlag(5, 5, 'r1', 'sock-1', mode)],
+    ])('%s reads no mode when the guard already read it', async (action, act) => {
+        withPvpPlayer('0');
+
+        await act('pvp');
+
+        expect(client.hGet).not.toHaveBeenCalledWith('room:r1', 'mode');
+        expect(pvp[action]).toHaveBeenCalled();
+    });
 });
 
 describe('chordCell', () => {
@@ -177,7 +190,7 @@ describe('chordCell', () => {
         await chordCell(1, 2, 'r1', 'sock-1');
 
         expect(coop.chordCell).not.toHaveBeenCalled();
-        expect(pvp.chordCell).toHaveBeenCalledWith(1, 2, 'r1', 'sock-1', roomState);
+        expect(pvp.chordCell).toHaveBeenCalledWith(1, 2, 'r1', 'sock-1', roomState, roomState);
     });
 
     test('routes a co-op room to the co-op module', async () => {
@@ -294,7 +307,7 @@ describe('toggleFlag', () => {
         await toggleFlag(5, 5, 'r1', 'sock-1');
 
         expect(coop.toggleFlag).not.toHaveBeenCalled();
-        expect(pvp.toggleFlag).toHaveBeenCalledWith(5, 5, 'r1', 'sock-1', roomState);
+        expect(pvp.toggleFlag).toHaveBeenCalledWith(5, 5, 'r1', 'sock-1', roomState, roomState);
     });
 
     test('routes a co-op room to the co-op module', async () => {

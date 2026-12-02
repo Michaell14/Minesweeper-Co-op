@@ -38,7 +38,7 @@ const PLAYER = { pvpPlayerIndex: '0' };
 
 /** Opens the final safe cell as player 1. */
 const winTheRace = (extra = {}) =>
-    pvp.openCell(2, 2, ROOM, WINNER, roomState(extra), 0, PLAYER);
+    pvp.openCell(2, 2, ROOM, WINNER, roomState(extra), PLAYER);
 
 /** Who each emit of this event was addressed to. */
 const targetsOf = (event) =>
@@ -152,7 +152,7 @@ it('stores the final race time so a reconnect does not restart either clock', as
 });
 
 it('stores the stopped clock only for the racer who detonated', async () => {
-    await pvp.openCell(0, 0, ROOM, WINNER, roomState(), 0, PLAYER);
+    await pvp.openCell(0, 0, ROOM, WINNER, roomState(), PLAYER);
 
     const [clock] = clockPayloads();
     expect(client.hSet).toHaveBeenCalledWith(`room:${ROOM}`, expect.objectContaining({

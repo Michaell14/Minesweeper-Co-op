@@ -11,6 +11,7 @@ jest.mock('../utils/initializeRedisClient', () => ({ redisClient: Promise.resolv
 
 const roomRepo = require('../data/roomRepo');
 const { actionLockKey } = require('../data/keys');
+const { localWaiters } = require('../data/locks');
 const { join } = require('../routes/room');
 const { resetGame } = require('../utils/gameUtils');
 const { projectBoard } = require('../domain/board');
@@ -81,11 +82,18 @@ test.each([
     const joining = join({ socket, io: { to: mockTo }, payload: { room: ROOM, name: 'Arrival' } });
     await snapshotRead.promise;
     const resetting = resetGame(ROOM);
+    // A contender in this process queues in memory and never reaches Redis
+    // (data/locks.js), so "blocked" is either a refused SET or a queued turn.
+    let watching = true;
+    const resetQueued = (async () => {
+        while (watching && localWaiters() === 0) await new Promise((resolve) => setImmediate(resolve));
+    })();
     try {
         // Without the action lock, reset completes while the stale snapshot is
         // paused. With it, the reset demonstrably waits before we let join run.
-        await Promise.race([resetting, resetBlocked.promise]);
+        await Promise.race([resetting, resetBlocked.promise, resetQueued]);
     } finally {
+        watching = false;
         releaseSnapshot.resolve();
     }
     await Promise.all([joining, resetting]);

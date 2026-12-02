@@ -8,7 +8,7 @@
 
 const { generateBoard } = require('../domain/boardGen');
 const { checkWin, CHECK_WIN_FIELDS } = require('../utils/gameUtils');
-const { updatePlayerStatsInRoom } = require('../utils/playerUtils');
+const { queuePlayerStatsUpdate } = require('../utils/playerUtils');
 const { getAdjacentCells, revealFrom, projectBoard, projectCells } = require('../domain/board');
 const { clockOf, readStamp } = require('../domain/clock');
 const { io } = require('../utils/initializeClient');
@@ -74,7 +74,7 @@ const reveal = async (board, r, c, room, socketId, toUpdate, roomState) => {
     return -1;
 };
 
-const openCell = async (row, col, room, socketId, roomState, playerScore) => {
+const openCell = async (row, col, room, socketId, roomState) => {
     if (roomState.gameOver === 'true' || roomState.gameWon === 'true') {
         return;
     }
@@ -148,9 +148,8 @@ const openCell = async (row, col, room, socketId, roomState, playerScore) => {
     // One point per safe cell opened, cascades included, the same rule PVP
     // uses (server/tests/scoringParity.test.js). A detonation (-1) scores nothing.
     if (safeCellsRevealed > 0) {
-        const currentScore = parseInt(playerScore || '0', 10) || 0;
-        await playerRepo.setScore(socketId, currentScore + safeCellsRevealed);
-        await updatePlayerStatsInRoom(room);
+        await playerRepo.incrementScore(socketId, safeCellsRevealed);
+        await queuePlayerStatsUpdate(room, roomRepo.playersFrom(roomState));
     }
 
     await roomRepo.setBoard(room, board);
@@ -215,12 +214,11 @@ const chordCell = async (row, col, room, socketId, roomState) => {
         }
     }
 
+    // Nothing scored, nothing for the scoreboard to show: no reads, no emit.
     if (scoreIncrement > 0) {
-        const currentScore = await playerRepo.getScore(socketId);
-        await playerRepo.setScore(socketId, currentScore + scoreIncrement);
+        await playerRepo.incrementScore(socketId, scoreIncrement);
+        await queuePlayerStatsUpdate(room, roomRepo.playersFrom(roomState));
     }
-
-    await updatePlayerStatsInRoom(room);
     await roomRepo.setBoard(room, board);
     // Re-read: revealing may have just ended the game; the stale snapshot would
     // let a chord that detonates also report a win.

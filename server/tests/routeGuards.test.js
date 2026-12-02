@@ -3,7 +3,8 @@
  * `ROOM_MEMBER` answers `roomDoesNotExistError` and leaves the room;
  * `ROOM_MEMBER_SILENT` says nothing, which hover and emotes need so a refusal
  * cannot amplify a flood or evict a legitimate player. These tests keep the two
- * from converging. `ROOM_MEMBER_CACHED` is the silent one reusing an admission.
+ * from converging. `ROOM_MEMBER_CACHED` is the silent one reusing an admission,
+ * `ROOM_MEMBER_PASS` the loud one.
  */
 
 const mockRoomRepo = { getFields: jest.fn() };
@@ -53,6 +54,7 @@ describe('what a room guard reads', () => {
         ['ROOM_MEMBER', GUARDS.ROOM_MEMBER],
         ['ROOM_MEMBER_SILENT', GUARDS.ROOM_MEMBER_SILENT],
         ['ROOM_MEMBER_CACHED', GUARDS.ROOM_MEMBER_CACHED],
+        ['ROOM_MEMBER_PASS', GUARDS.ROOM_MEMBER_PASS],
     ])('%s asks for the membership fields only', async (_label, guard) => {
         await guard({ socket: fakeSocket(), payload: { room: ROOM } });
 
@@ -240,5 +242,59 @@ describe('GUARDS.ROOM_MEMBER_CACHED', () => {
         expect(result.ok).toBe(false);
         expect(socket.emit).not.toHaveBeenCalled();
         expect(socket.leave).not.toHaveBeenCalled();
+    });
+});
+
+/**
+ * The board actions. A fast player clicks several times a second, and proving
+ * membership again each time cost two Redis reads per click on a plan metered
+ * in operations per second.
+ */
+describe('GUARDS.ROOM_MEMBER_PASS', () => {
+    test('a second click inside the window reads nothing, and still carries the mode', async () => {
+        const socket = fakeSocket();
+        await GUARDS.ROOM_MEMBER_PASS({ socket, payload: { room: ROOM } });
+        jest.clearAllMocks();
+
+        const result = await GUARDS.ROOM_MEMBER_PASS({ socket, payload: { room: ROOM } });
+
+        expect(result.ok).toBe(true);
+        expect(result.roomState.mode).toBe('co-op');
+        expect(mockRoomRepo.getFields).not.toHaveBeenCalled();
+        expect(mockPlayerRepo.exists).not.toHaveBeenCalled();
+    });
+
+    test('shares the pass a hover earned, since the check is the same', async () => {
+        const socket = fakeSocket();
+        await GUARDS.ROOM_MEMBER_CACHED({ socket, payload: { room: ROOM } });
+        jest.clearAllMocks();
+
+        await GUARDS.ROOM_MEMBER_PASS({ socket, payload: { room: ROOM } });
+
+        expect(mockRoomRepo.getFields).not.toHaveBeenCalled();
+    });
+
+    test('a leave voids the pass, and the next click is refused out loud', async () => {
+        const socket = fakeSocket();
+        await GUARDS.ROOM_MEMBER_PASS({ socket, payload: { room: ROOM } });
+        socket.rooms.delete(ROOM);
+        roomGone();
+
+        const result = await GUARDS.ROOM_MEMBER_PASS({ socket, payload: { room: ROOM } });
+
+        expect(result.ok).toBe(false);
+        expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.ROOM_DOES_NOT_EXIST_ERROR);
+        expect(socket.leave).toHaveBeenCalledWith(ROOM);
+    });
+
+    test('refuses as ROOM_MEMBER does: says so, and drops the socket out of the room', async () => {
+        roomGone();
+        const socket = fakeSocket();
+
+        const result = await GUARDS.ROOM_MEMBER_PASS({ socket, payload: { room: ROOM } });
+
+        expect(result.ok).toBe(false);
+        expect(socket.emit).toHaveBeenCalledWith(SERVER_EVENTS.ROOM_DOES_NOT_EXIST_ERROR);
+        expect(socket.leave).toHaveBeenCalledWith(ROOM);
     });
 });

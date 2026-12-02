@@ -74,11 +74,10 @@ const pvpState = (board) => ({
     players: JSON.stringify([SOCKET, 'sock-2']),
 });
 
-/** The score this player was left on, as a number. */
-const scoreWritten = () => {
-    const call = [...client.hSet.mock.calls].reverse().find((c) => c[0] === `player:${SOCKET}` && c[1].score);
-    return call ? parseInt(call[1].score, 10) : 0;
-};
+/** The score this player was left on, from zero: scores land as increments (HINCRBY). */
+const scoreWritten = () => client.hIncrBy.mock.calls
+    .filter(([key, field]) => key === `player:${SOCKET}` && field === 'score')
+    .reduce((total, [, , by]) => total + by, 0);
 
 /** How many cells any board write ended up with open. */
 const openedCount = () => {
@@ -136,7 +135,7 @@ describe('a click that opens one cell', () => {
     test('scores the same in both modes', async () => {
         const { coopScore, pvpScore, opened } = await scoreInBothModes({
             coop: () => coop.openCell(0, 0, ROOM, SOCKET, coopState(flatBoard()), '0'),
-            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(flatBoard()), '0', { pvpPlayerIndex: '0' }),
+            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(flatBoard()), { pvpPlayerIndex: '0' }),
         });
 
         expect(opened).toBe(1);
@@ -149,7 +148,7 @@ describe('a click that cascades', () => {
     test('scores the same in both modes', async () => {
         const { coopScore, pvpScore } = await scoreInBothModes({
             coop: () => coop.openCell(0, 0, ROOM, SOCKET, coopState(cascadingBoard()), '0'),
-            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(cascadingBoard()), '0', { pvpPlayerIndex: '0' }),
+            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(cascadingBoard()), { pvpPlayerIndex: '0' }),
         });
 
         expect(coopScore).toBe(pvpScore);
@@ -159,11 +158,11 @@ describe('a click that cascades', () => {
         // Both modes agreeing on "1 point per click" would pass the test above.
         const flat = await scoreInBothModes({
             coop: () => coop.openCell(0, 0, ROOM, SOCKET, coopState(flatBoard()), '0'),
-            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(flatBoard()), '0', { pvpPlayerIndex: '0' }),
+            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(flatBoard()), { pvpPlayerIndex: '0' }),
         });
         const cascade = await scoreInBothModes({
             coop: () => coop.openCell(0, 0, ROOM, SOCKET, coopState(cascadingBoard()), '0'),
-            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(cascadingBoard()), '0', { pvpPlayerIndex: '0' }),
+            pvp: () => pvp.openCell(0, 0, ROOM, SOCKET, pvpState(cascadingBoard()), { pvpPlayerIndex: '0' }),
         });
 
         expect(cascade.opened).toBeGreaterThan(flat.opened);
@@ -227,7 +226,7 @@ describe('hitting a mine', () => {
     test('scores nothing in both modes', async () => {
         const { coopScore, pvpScore } = await scoreInBothModes({
             coop: () => coop.openCell(3, 3, ROOM, SOCKET, coopState(flatBoard()), '0'),
-            pvp: () => pvp.openCell(3, 3, ROOM, SOCKET, pvpState(flatBoard()), '0', { pvpPlayerIndex: '0' }),
+            pvp: () => pvp.openCell(3, 3, ROOM, SOCKET, pvpState(flatBoard()), { pvpPlayerIndex: '0' }),
         });
 
         expect(coopScore).toBe(0);

@@ -262,6 +262,40 @@ describe('withActionLock', () => {
         expect(client.set).toHaveBeenCalledTimes(3);
     });
 
+    /*
+     * Every socket is in this process, so two players clicking at once queue
+     * here in memory. Polling SET NX instead cost a Redis operation every few
+     * milliseconds for as long as the first move took.
+     */
+    test('a contender in this process waits in memory, not by polling Redis', async () => {
+        let release;
+        const holding = new Promise((resolve) => { release = resolve; });
+        const first = roomRepo.withActionLock('r1', 'sock-1', async () => await holding);
+        const second = roomRepo.withActionLock('r1', 'sock-2', async () => 'second');
+
+        for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+        expect(client.set).toHaveBeenCalledTimes(1);
+
+        release();
+        expect(await second).toBe('second');
+        await first;
+        expect(client.set).toHaveBeenCalledTimes(2);
+    });
+
+    test('a move that never settles holds the queue for one lease, not forever', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+        try {
+            roomRepo.withActionLock('r1', 'sock-1', () => new Promise(() => {}));
+            const second = roomRepo.withActionLock('r1', 'sock-2', async () => 'ran');
+
+            await jest.advanceTimersByTimeAsync(5000);
+
+            expect(await second).toBe('ran');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test('releases the lock when the move throws, or the room wedges for a lease', async () => {
         await expect(
             roomRepo.withActionLock('r1', 'sock-1', async () => { throw new Error('boom'); })

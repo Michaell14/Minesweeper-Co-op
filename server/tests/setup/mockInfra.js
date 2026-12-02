@@ -21,6 +21,7 @@ jest.mock('../../utils/initializeRedisClient', () => {
         }),
         hGetAll: jest.fn(),
         hSet: jest.fn(),
+        hIncrBy: jest.fn(),
         hDel: jest.fn(),
         exists: jest.fn(),
         del: jest.fn(),
