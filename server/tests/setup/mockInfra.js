@@ -25,12 +25,9 @@ jest.mock('../../utils/initializeRedisClient', () => {
         hDel: jest.fn(),
         exists: jest.fn(),
         del: jest.fn(),
-        // Locks are SET NX; a bare jest.fn() reports every one as LOST, and
-        // co-op moves then hang in withActionLock's retry loop. 'OK' is the
-        // ordinary case; tests about contention override it.
+        // The one-shot locks (init, winner, daily start) are SET NX; a bare
+        // jest.fn() reports every one as LOST. 'OK' is the ordinary case.
         set: jest.fn(async () => 'OK'),
-        // withLock's ownership-checked release; the ordinary case is that the lock was still ours.
-        eval: jest.fn(async () => 1),
         expire: jest.fn(),
         ping: jest.fn(),
         zAdd: jest.fn(),
@@ -39,6 +36,27 @@ jest.mock('../../utils/initializeRedisClient', () => {
         zCard: jest.fn(),
     };
     return { redisClient: Promise.resolve(client) };
+});
+
+/*
+ * The real lock, reporting each turn to tests/setup/lockAssertions.js. It is an
+ * in-process queue and touches no Redis, so this is the only place a test can
+ * see which key a move locked and when it gave it back.
+ */
+jest.mock('../../data/locks', () => {
+    const actual = jest.requireActual('../../data/locks');
+    const { lockTaken, lockReleased } = require('./lockAssertions');
+    return {
+        ...actual,
+        withLock: (key, owner, fn) => actual.withLock(key, owner, async () => {
+            lockTaken(key, owner);
+            try {
+                return await fn();
+            } finally {
+                lockReleased(key, owner);
+            }
+        }),
+    };
 });
 
 jest.mock('../../utils/initializeClient', () => ({

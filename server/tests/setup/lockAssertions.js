@@ -1,22 +1,33 @@
 /**
- * Reading an action lock off the Redis mock. `withLock` acquires with a
- * per-acquisition token and releases through an ownership-checked script (a
- * move can outlive its lease), so tests match on the owner and on the script.
+ * Watching `withLock`. It is an in-process queue (data/locks.js) and sends
+ * Redis nothing, so a test cannot read a lock off the Redis mock. mockInfra
+ * wraps the real `withLock` to call these two spies instead: `lockTaken` once
+ * the holder has its turn, `lockReleased` once it gives it back, each with
+ * (key, owner). Both are jest.fn, so `invocationCallOrder` compares them with
+ * the Redis mock's own calls (a read made under the lock comes after the take).
  */
 
-/** The value an action lock is held with: this owner, plus a unique suffix. */
-const lockedBy = (owner) => expect.stringContaining(owner);
+const lockTaken = jest.fn();
+const lockReleased = jest.fn();
 
-/** Whether the ownership-checked release ran for `key`. */
-const releasedLock = (client, key) =>
-    client.eval.mock.calls.some(([, options]) => options?.keys?.[0] === key);
+/** Whether `key` was taken, by `owner` when one is given. */
+const tookLock = (key, owner) =>
+    lockTaken.mock.calls.some(([k, o]) => k === key && (owner === undefined || o === owner));
+
+/** Whether `key` was given back. */
+const releasedLock = (key) => lockReleased.mock.calls.some(([k]) => k === key);
+
+/** Every key taken, in the order the holders got their turn. */
+const lockKeys = () => lockTaken.mock.calls.map(([key]) => key);
+
+/** When `key` was first taken, as a jest invocation order. */
+const takeOrder = (key) => lockTaken.mock.invocationCallOrder[lockKeys().indexOf(key)];
 
 /**
- * How many times anything has waited on a lock: a Redis SET NX attempt on the
- * fake, or a caller queued in-process behind another holder of the same key
- * (data/locks.js), which never reaches Redis at all. A test holding a lock
- * watches this rise to know its contender is now blocked.
+ * How many times anything has reached for a lock: a turn taken, or a caller
+ * queued behind another holder of the same key. A test holding a lock watches
+ * this rise to know its contender is now blocked.
  */
-const lockWaits = (fakeRedis) => fakeRedis.locksTaken().length + require('../../data/locks').localWaiters();
+const lockWaits = () => lockTaken.mock.calls.length + require('../../data/locks').localWaiters();
 
-module.exports = { lockedBy, releasedLock, lockWaits };
+module.exports = { lockTaken, lockReleased, tookLock, releasedLock, lockKeys, takeOrder, lockWaits };

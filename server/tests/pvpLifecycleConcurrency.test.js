@@ -53,9 +53,9 @@ const whileResetWaits = async (change) => {
         await unblock;
     });
     await acquired;
-    const attempts = lockWaits(mockRedis);
+    const attempts = lockWaits();
     const reset = resetMyBoard(hostRequest);
-    while (lockWaits(mockRedis) === attempts) await tick();
+    while (lockWaits() === attempts) await tick();
     await change();
     release();
     await Promise.all([holder, reset]);
@@ -150,9 +150,9 @@ test('a rematch waits until a reconnect has finished restoring its old snapshot'
     });
     await acquired;
     jest.clearAllMocks();
-    const attempts = lockWaits(mockRedis);
+    const attempts = lockWaits();
     const rematch = pvpRematch(hostRequest);
-    while (lockWaits(mockRedis) === attempts) await tick();
+    while (lockWaits() === attempts) await tick();
     expect(events('pvpRematchStarted')).toHaveLength(0);
     release();
     await Promise.all([reconnect, rematch]);

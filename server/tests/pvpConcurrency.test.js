@@ -16,6 +16,7 @@ jest.mock('../utils/initializeClient', () => ({
 }));
 
 const { createFakeRedis } = require('./setup/fakeRedis');
+const { lockKeys } = require('./setup/lockAssertions');
 const mockRedis = createFakeRedis();
 
 jest.mock('../utils/initializeRedisClient', () => ({
@@ -196,7 +197,6 @@ describe('the two players', () => {
         ]);
 
         // Distinct keys, so neither player ever waits on the other's move.
-        const lockKeys = mockRedis.locksTaken().filter((key) => key.startsWith('action_lock:'));
-        expect(new Set(lockKeys).size).toBe(2);
+        expect(new Set(lockKeys().filter((key) => key.startsWith('action_lock:'))).size).toBe(2);
     });
 });

@@ -424,7 +424,9 @@ describe('a 16x16 click', () => {
  * click is the budget that matters at peak. A co-op open used to cost 13 and
  * a PVP open 19: the membership check and the mode re-read on every click,
  * the score read back before writing it, the scoreboard read per player per
- * click. Measured on the SECOND click, which is what a burst is made of.
+ * click, and an action lock in Redis (a SET NX and a release script per move,
+ * plus a poll per waiter). Measured on the SECOND click, which is what a burst
+ * is made of.
  */
 describe('a click in a burst', () => {
     const commandsFor = async (seed, event, first, second) => {
@@ -438,8 +440,8 @@ describe('a click in a burst', () => {
     };
 
     test.each([
-        ['co-op', seedCoopGame, 6],
-        ['pvp', seedRace, 7],
+        ['co-op', seedCoopGame, 4],
+        ['pvp', seedRace, 5],
     ])('in %s, an open costs at most %i commands', async (_mode, seed, budget) => {
         const commands = await commandsFor(seed, CLIENT_EVENTS.OPEN_CELL, [0, 0], [0, 1]);
 
@@ -447,8 +449,8 @@ describe('a click in a burst', () => {
     });
 
     test.each([
-        ['co-op', seedCoopGame, 5],
-        ['pvp', seedRace, 5],
+        ['co-op', seedCoopGame, 3],
+        ['pvp', seedRace, 3],
     ])('in %s, a flag costs at most %i commands', async (_mode, seed, budget) => {
         const commands = await commandsFor(seed, CLIENT_EVENTS.TOGGLE_FLAG, [0, 0], [0, 1]);
 
@@ -458,11 +460,13 @@ describe('a click in a burst', () => {
     test.each([
         ['co-op', seedCoopGame],
         ['pvp', seedRace],
-    ])('in %s, membership and mode are not proven again', async (_mode, seed) => {
+    ])('in %s, membership and mode are not proven again, and the lock is not in Redis', async (_mode, seed) => {
         const commands = await commandsFor(seed, CLIENT_EVENTS.OPEN_CELL, [0, 0], [0, 1]);
 
         expect(commands).not.toContain('exists');
         expect(commands).not.toContain('hGet');
+        expect(commands).not.toContain('set');
+        expect(commands).not.toContain('eval');
     });
 });
 

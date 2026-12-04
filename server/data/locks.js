@@ -1,7 +1,9 @@
 /**
- * Redis lock mechanics shared by every repo. Takes a key STRING so nothing here
+ * Lock mechanics shared by every repo. Takes a key STRING so nothing here
  * knows what is locked; `keys.js` owns the shapes, each repo wraps `withLock`
  * in a named helper (`roomRepo.withActionLock`, `dailyRepo.withAttemptLock`).
+ * `withLock` is an in-process queue; the one-shot SET NX locks below (first
+ * click generation, win claims, daily start) are rare and stay in Redis.
  */
 
 const { redisClient } = require('../utils/initializeRedisClient');
@@ -19,61 +21,33 @@ const releaseLock = async (key) => {
 };
 
 /**
- * Deletes the lock only if this owner still holds it. A holder that overruns
- * its lease would otherwise DEL the next holder's lock. Lua so the check and
- * delete are one round trip.
- */
-const RELEASE_IF_OWNED = `
-if redis.call("get", KEYS[1]) == ARGV[1] then
-    return redis.call("del", KEYS[1])
-else
-    return 0
-end`;
-
-const releaseLockIfOwned = async (key, owner) => {
-    const client = await redisClient;
-    return await client.eval(RELEASE_IF_OWNED, { keys: [key], arguments: [String(owner)] });
-};
-
-/**
- * Unique per acquisition, so two attempts from the same socket (the normal
- * case for a per-player PVP/daily lock) are distinguishable. Keeps `owner` in
- * it so a stuck lock still says who holds it.
- */
-let acquisitions = 0;
-const lockToken = (owner) => `${owner}#${process.pid}.${++acquisitions}`;
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Backoff for a contended action lock: quick first, then out of Redis's way. */
-const ACTION_LOCK_FIRST_RETRY_MS = 5;
-const ACTION_LOCK_MAX_RETRY_MS = 50;
-
-/** Longer than the lease, so a holder that died mid-move only costs the next move its lease. */
-const ACTION_LOCK_MAX_WAIT_MS = (ACTION_LOCK_TTL_SECONDS + 2) * 1000;
-
-/**
- * The tail of each key's in-process queue. Every socket lives in this one
- * process (there is no socket.io Redis adapter), so nearly all contention for
- * a key is local: two co-op players clicking at once, or one player's quick
- * double click. Those contenders wait here, in memory, and reach Redis one at
- * a time, instead of polling SET NX every few milliseconds — each poll was a
- * Redis operation, and the plan is metered in operations per second. The
- * Redis lock stays underneath for anything outside this process (a dyno
- * restart overlapping the old one).
+ * The tail of each key's queue. Every socket lives in this one process: there
+ * is no socket.io Redis adapter, so a second process could not reach this
+ * one's rooms anyway (`utils/sessionGuard.js` relies on the same fact). That
+ * makes an in-memory queue a complete lock for `withLock`, and it costs Redis
+ * nothing. It used to be a Redis SET NX lease, and the plan is metered in
+ * operations per second: two commands per move, and a SET NX poll every few
+ * milliseconds for each contender while it waited.
+ *
+ * What it gives up: two processes serving at once (a deploy overlapping the
+ * old dyno for a moment) no longer exclude each other. If the server ever runs
+ * more than one process, this must go back to Redis, alongside an adapter.
  */
 const localTails = new Map();
 
-/** How many callers in this process are queued behind another's turn, for tests to watch. */
+/** How many callers are queued behind another's turn, for tests to watch. */
 let localWaiting = 0;
 const localWaiters = () => localWaiting;
 
+/** A turn is given up after this even if its holder never settles. */
+const TURN_LEASE_MS = ACTION_LOCK_TTL_SECONDS * 1000;
+
 /**
- * Waits for this process's earlier holders of `key`, then returns a release.
- * A turn is given up after the lease even if `fn` never settles, so a hung
- * move costs the queue one lease, as it costs Redis contenders, not forever.
+ * Waits for earlier holders of `key`, then returns a release. The lease keeps
+ * a hung holder from wedging the key forever: it costs the queue one lease,
+ * as an expiring Redis lock used to.
  */
-const takeLocalTurn = async (key) => {
+const takeTurn = async (key) => {
     const previous = localTails.get(key) || Promise.resolve();
     let release;
     const turn = new Promise((resolve) => { release = resolve; });
@@ -86,7 +60,7 @@ const takeLocalTurn = async (key) => {
     } finally {
         localWaiting--;
     }
-    const lease = setTimeout(release, ACTION_LOCK_TTL_SECONDS * 1000);
+    const lease = setTimeout(release, TURN_LEASE_MS);
     lease.unref?.();
 
     return () => {
@@ -97,53 +71,25 @@ const takeLocalTurn = async (key) => {
 };
 
 /**
- * Runs `fn` with an action lock held.
+ * Runs `fn` with the lock on `key` held, in arrival order.
  *
  * A board is one hash field, so overlapping moves silently erase each other's
- * reveals. Callers must read INSIDE `fn`; anything read before is stale.
- * Contenders wait rather than drop, since the move has to land.
+ * reveals: 203 concurrent daily opens once lost 62 cells with no error.
+ * Callers must read INSIDE `fn`; anything read before is stale. Contenders
+ * wait rather than drop, since the move has to land. `owner` is not needed by
+ * the queue; it stays in the signature so call sites say who is acting.
  *
- * If the wait is exhausted the action is REFUSED, never run unlocked. The wait
- * is exhausted by contention (a starved backoff spin), and running unlocked is
- * exactly the racing write this guards against: 203 concurrent daily opens
- * once lost 62 cells with no error. A refused move can simply be retried.
- *
- * Throws rather than returning a sentinel: every caller's try/catch already
- * degrades correctly, whereas a sentinel reads as a real result (`withJoinLock`
- * would report the room full).
- *
- * NOT reentrant. Holding two different locks is fine (`pvpRematch` does) but
+ * NOT reentrant: a holder that asks for its own key waits on itself until its
+ * lease runs out. Holding two different keys is fine (`pvpRematch` does) but
  * they must be taken in a consistent order.
  */
 const withLock = async (key, owner, fn) => {
-    const deadline = Date.now() + ACTION_LOCK_MAX_WAIT_MS;
-    const token = lockToken(owner);
-    const releaseLocalTurn = await takeLocalTurn(key);
-
+    const release = await takeTurn(key);
     try {
-        let retryMs = ACTION_LOCK_FIRST_RETRY_MS;
-        let held = false;
-
-        do {
-            held = Boolean(await acquireLock(key, token, ACTION_LOCK_TTL_SECONDS));
-            if (held) break;
-            await sleep(retryMs);
-            retryMs = Math.min(retryMs * 2, ACTION_LOCK_MAX_RETRY_MS);
-        } while (Date.now() < deadline);
-
-        if (!held) {
-            throw new Error(`Lock ${key} never came free; action refused rather than run unlocked`);
-        }
-
-        try {
-            return await fn();
-        } finally {
-            // Ownership-checked: `fn` can outlive the lease.
-            await releaseLockIfOwned(key, token);
-        }
+        return await fn();
     } finally {
-        releaseLocalTurn();
+        release();
     }
 };
 
-module.exports = { acquireLock, releaseLock, releaseLockIfOwned, withLock, localWaiters };
+module.exports = { acquireLock, releaseLock, withLock, localWaiters };
