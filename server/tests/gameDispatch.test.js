@@ -51,7 +51,8 @@ const withMode = (mode) => {
 
 /** A pvp room where the acting socket holds `pvpPlayerIndex` (a Redis string). */
 const withPvpPlayer = (pvpPlayerIndex) => {
-    const roomState = { mode: 'pvp', numRows: '9' };
+    // Both slots name the acting socket, so whichever index it holds, the room agrees.
+    const roomState = { mode: 'pvp', numRows: '9', player1Socket: 'sock-1', player2Socket: 'sock-1' };
     client.hGetAll.mockImplementation(async (key) =>
         key.startsWith('room:') ? roomState : { name: 'P', score: '7', pvpPlayerIndex }
     );

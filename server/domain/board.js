@@ -114,4 +114,7 @@ const projectCells = (cells, { revealMines = false } = {}) =>
         col: cell.col,
     }));
 
-module.exports = { createEmptyBoard, getAdjacentCells, revealFrom, projectBoard, projectCells };
+/** Whether every safe cell is open: the board is cleared, and the move that did it wins. */
+const isCleared = (board) => board.every((row) => row.every((cell) => cell.isMine || cell.isOpen));
+
+module.exports = { createEmptyBoard, getAdjacentCells, revealFrom, projectBoard, projectCells, isCleared };

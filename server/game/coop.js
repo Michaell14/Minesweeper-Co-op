@@ -9,7 +9,7 @@
 const { generateBoard } = require('../domain/boardGen');
 const { checkWin, CHECK_WIN_FIELDS } = require('../utils/gameUtils');
 const { queuePlayerStatsUpdate } = require('../utils/playerUtils');
-const { getAdjacentCells, revealFrom, projectBoard, projectCells } = require('../domain/board');
+const { getAdjacentCells, revealFrom, projectBoard, projectCells, isCleared } = require('../domain/board');
 const { clockOf, readStamp } = require('../domain/clock');
 const { io } = require('../utils/initializeClient');
 const roomRepo = require('../data/roomRepo');
@@ -149,7 +149,8 @@ const openCell = async (row, col, room, socketId, roomState) => {
     // uses (server/tests/scoringParity.test.js). A detonation (-1) scores nothing.
     if (safeCellsRevealed > 0) {
         await playerRepo.incrementScore(socketId, safeCellsRevealed);
-        await queuePlayerStatsUpdate(room, roomRepo.playersFrom(roomState));
+        // A clearing move wins in checkWin below: its scoreboard goes first.
+        await queuePlayerStatsUpdate(room, { immediate: isCleared(board) });
     }
 
     await roomRepo.setBoard(room, board);
@@ -217,7 +218,7 @@ const chordCell = async (row, col, room, socketId, roomState) => {
     // Nothing scored, nothing for the scoreboard to show: no reads, no emit.
     if (scoreIncrement > 0) {
         await playerRepo.incrementScore(socketId, scoreIncrement);
-        await queuePlayerStatsUpdate(room, roomRepo.playersFrom(roomState));
+        await queuePlayerStatsUpdate(room, { immediate: isCleared(board) });
     }
     await roomRepo.setBoard(room, board);
     // Re-read: revealing may have just ended the game; the stale snapshot would

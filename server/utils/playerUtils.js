@@ -12,13 +12,13 @@ const { SERVER_EVENTS } = require('../../shared/events');
 
 /** Rebroadcasts the score table. Called on join, leave and every score change. */
 /**
- * Sends the room its scoreboard. A move passes the roster from the snapshot
- * it read under its lock, which saves re-reading it on every scoring click;
- * anything else lets it read the roster here.
+ * Sends the room its scoreboard. Reads the roster fresh every time: a join can
+ * land while a move holds its lock, and a client files a clear under the
+ * group size this scoreboard last told it (hooks/useGameEvents.ts).
  */
-const updatePlayerStatsInRoom = async (room, knownPlayers) => {
+const updatePlayerStatsInRoom = async (room) => {
     if (!room) return;
-    const playersInRoom = knownPlayers || await roomRepo.getPlayers(room);
+    const playersInRoom = await roomRepo.getPlayers(room);
     if (!playersInRoom) return;
 
     const playerStates = await Promise.all(
@@ -53,12 +53,22 @@ const statsWindows = new Map();
  * its end, read fresh then, so the last score always arrives. Moves only —
  * joins, leaves and resets keep calling updatePlayerStatsInRoom directly.
  * In-process state, which is safe because every socket lives in this process.
+ *
+ * `immediate` is for the move that ends the game: its scoreboard must go out
+ * BEFORE the win, never folded into a send after it, because the client files
+ * the clear under the group size the last scoreboard showed.
  */
-const queuePlayerStatsUpdate = async (room, knownPlayers) => {
+const queuePlayerStatsUpdate = async (room, { immediate = false } = {}) => {
     if (!room) return;
     const open = statsWindows.get(room);
     if (open) {
-        open.pending = true;
+        if (!immediate) {
+            open.pending = true;
+            return;
+        }
+        // Sent now and fresh, so the window owes nothing at its end.
+        open.pending = false;
+        await updatePlayerStatsInRoom(room);
         return;
     }
 
@@ -77,7 +87,7 @@ const queuePlayerStatsUpdate = async (room, knownPlayers) => {
     batch.timer = setTimeout(closeWindow, STATS_COALESCE_MS);
     batch.timer.unref?.();
 
-    await updatePlayerStatsInRoom(room, knownPlayers);
+    await updatePlayerStatsInRoom(room);
 };
 
 /** Drops every open batch and its pending send. For tests that count Redis commands. */

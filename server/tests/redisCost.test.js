@@ -55,7 +55,7 @@ jest.mock('../utils/initializeRedisClient', () => ({
 }));
 
 const roomRepo = require('../data/roomRepo');
-const { cancelQueuedStatsUpdates, STATS_COALESCE_MS } = require('../utils/playerUtils');
+const { cancelQueuedStatsUpdates, queuePlayerStatsUpdate, STATS_COALESCE_MS } = require('../utils/playerUtils');
 const { createEmptyBoard, revealFrom } = require('../domain/board');
 const { encodeBoard, decodeBoard } = require('../domain/boardCodec');
 const { generateBoard } = require('../domain/boardGen');
@@ -485,5 +485,26 @@ describe('the scoreboard during a burst', () => {
         expect(statsSent()).toHaveLength(2);
         const alice = statsSent().at(-1)[1].find((player) => player.name === 'Alice');
         expect(alice.score).toBe(4);
+    });
+
+    /*
+     * The client files a clear under the group size the last scoreboard told
+     * it (hooks/useGameEvents.ts). Folded into a send after the win, a join
+     * that landed mid-game would be missing from it, and a pair's clear filed
+     * as a solo one.
+     */
+    test('goes out before the win on the move that clears the board, even mid-burst', async () => {
+        seedCoopGame(oneCellFromWinning());
+        const { socket } = aliceSocket();
+        await queuePlayerStatsUpdate(ROOM);        // a window is open, as mid-burst
+        mockEmit.mockClear();
+
+        await clickAs(socket, CLIENT_EVENTS.OPEN_CELL, 0, 0);
+
+        const order = emitted();
+        expect(order).toContain(SERVER_EVENTS.GAME_WON);
+        expect(order.indexOf(SERVER_EVENTS.PLAYER_STATS_UPDATE)).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf(SERVER_EVENTS.PLAYER_STATS_UPDATE)).toBeLessThan(order.indexOf(SERVER_EVENTS.GAME_WON));
+        expect(statsSent().at(-1)[1]).toHaveLength(2);
     });
 });

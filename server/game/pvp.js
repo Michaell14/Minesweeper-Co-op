@@ -11,7 +11,7 @@
 
 const { queuePlayerStatsUpdate } = require('../utils/playerUtils');
 const { recordForSockets } = require('../utils/statsRecorder');
-const { getAdjacentCells, revealFrom, projectBoard, projectCells } = require('../domain/board');
+const { getAdjacentCells, revealFrom, projectBoard, projectCells, isCleared } = require('../domain/board');
 const { pvpIndexOf } = require('../domain/pvpPlayer');
 const { io } = require('../utils/initializeClient');
 const roomRepo = require('../data/roomRepo');
@@ -263,7 +263,7 @@ const openCell = async (row, col, room, socketId, roomState, playerData) => {
     if (safeCellsRevealed > 0) {
         broadcastProgressUpdate(roomState, socketId, newProgress);
         await playerRepo.incrementScore(socketId, safeCellsRevealed);
-        await queuePlayerStatsUpdate(room, roomRepo.playersFrom(roomState));
+        await queuePlayerStatsUpdate(room, { immediate: isCleared(board) });
     }
 
     // The progress lands in the same HSET as the board.
@@ -317,7 +317,7 @@ const chordCell = async (row, col, room, socketId, roomState, knownPlayer) => {
         broadcastProgressUpdate(roomState, socketId, newProgress);
 
         await playerRepo.incrementScore(socketId, totalSafeCellsRevealed);
-        await queuePlayerStatsUpdate(room, roomRepo.playersFrom(roomState));
+        await queuePlayerStatsUpdate(room, { immediate: isCleared(board) });
     }
 
     await checkWin(board, room, socketId, playerIndex);

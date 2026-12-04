@@ -426,10 +426,13 @@ implementation in `data/locks.js`; each repo only decides which key.
 **What a click costs** (`tests/redisCost.test.js`, measured on the second click
 of a burst): a co-op open is at most 4 commands, a PVP open 5, a flag 3. The
 board actions reuse a membership admission (`ROOM_MEMBER_PASS`) and the mode it
-read, scores land as `HINCRBY`, a move passes the roster it read under its lock
-to the scoreboard, and the scoreboard a move triggers is coalesced per room
-(`queuePlayerStatsUpdate`: sent at once, then at most once per 500ms with fresh
-scores) because each send reads every player's record. The action lock costs
+read, scores land as `HINCRBY`, and the scoreboard a move triggers is
+coalesced per room (`queuePlayerStatsUpdate`: sent at once, then at most once
+per 500ms with fresh scores) because each send reads every player's record. The
+move that clears the board sends it immediately, before the win: the client
+files the clear under the group size the last scoreboard showed. A PVP move
+re-checks under its lock that the room's slot is still its socket's, since the
+player record it picked the lock with was read before it. The action lock costs
 nothing (see the locks above).
 
 Players are keyed by socket id, so a reconnect is a new player row. That is why

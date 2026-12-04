@@ -53,6 +53,7 @@ const seedRace = (aliceBoard = quietBoard(), extra = {}) => {
         totalSafeCells: '15',
         numRows: '4', numCols: '4', numMines: '1',
         players: JSON.stringify([ALICE, BOB]),
+        player1Socket: ALICE, player2Socket: BOB,
         startedAt: '1000',
         winnerSocket: '',
         ...extra,
@@ -198,5 +199,22 @@ describe('the two players', () => {
 
         // Distinct keys, so neither player ever waits on the other's move.
         expect(new Set(lockKeys().filter((key) => key.startsWith('action_lock:'))).size).toBe(2);
+    });
+});
+
+/*
+ * A move reads the player record before its lock, to pick the key. If it
+ * queued behind another move, its socket dropped and a reconnect took the
+ * slot, that record is stale: the slot now belongs to the returning socket.
+ */
+describe('a move whose socket no longer holds its slot', () => {
+    test('touches nothing on the board that slot now belongs to', async () => {
+        seedRace(quietBoard(), { player1Socket: 'alice-returned' });
+        const before = storedRoom().player1Board;
+
+        await openCell(0, 0, ROOM, ALICE);
+
+        expect(storedRoom().player1Board).toBe(before);
+        expect(storedRoom().winnerSocket).toBe('');
     });
 });
