@@ -48,7 +48,8 @@ const none = async () => ({ ok: true });
 const checkMembership = async (socket, room) => {
     const [roomState, playerExists] = await Promise.all([
         roomRepo.getFields(room, MEMBERSHIP_FIELDS),
-        playerRepo.exists(socket.id),
+        // Renews the player's expiry as it checks it: see playerRepo.touch.
+        playerRepo.touch(socket.id),
     ]);
     if (!playerExists || !isPlayerInRoom(roomState, socket.id)) return { ok: false };
 

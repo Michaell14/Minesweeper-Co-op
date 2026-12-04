@@ -9,6 +9,7 @@ const playerRepo = require('../data/playerRepo');
 const { encodeBoard } = require('../domain/boardCodec');
 const { redisClient } = require('../utils/initializeRedisClient');
 const { lockTaken, lockReleased, tookLock, releasedLock } = require('./setup/lockAssertions');
+const { queuedKeys } = require('../data/locks');
 
 let client;
 
@@ -316,6 +317,21 @@ describe('withActionLock', () => {
         }
     });
 
+    test('a holder that never settles leaves nothing in memory once its lease ends', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+        try {
+            roomRepo.withActionLock('abandoned', 'sock-1', () => new Promise(() => {}));
+            await jest.advanceTimersByTimeAsync(0);
+            expect(queuedKeys()).toBe(1);
+
+            await jest.advanceTimersByTimeAsync(keys.ACTION_LOCK_TTL_SECONDS * 1000);
+
+            expect(queuedKeys()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
     test('hands the turn on when the move throws, or the room wedges for a lease', async () => {
         await expect(
             roomRepo.withActionLock('r1', 'sock-1', async () => { throw new Error('boom'); })
@@ -334,6 +350,20 @@ describe('withActionLock', () => {
 });
 
 describe('playerRepo', () => {
+    /*
+     * The room guards check membership with this, and reuse the answer for a
+     * few seconds. Renewing the expiry as it checks means a player admitted
+     * that way cannot expire under a live pass, where a move's HINCRBY would
+     * recreate them as a bare score hash with no expiry.
+     */
+    test('touch renews the 24h expiry, and reports whether the player exists', async () => {
+        client.expire.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+
+        expect(await playerRepo.touch('sock-1')).toBe(true);
+        expect(await playerRepo.touch('sock-gone')).toBe(false);
+        expect(client.expire).toHaveBeenCalledWith('player:sock-1', 86400);
+    });
+
     test('reads and writes go to the player hash', async () => {
         client.hGetAll.mockResolvedValue({ name: 'Mike' });
 

@@ -39,6 +39,9 @@ const localTails = new Map();
 let localWaiting = 0;
 const localWaiters = () => localWaiting;
 
+/** How many keys hold a queue right now; none once every holder has given back. */
+const queuedKeys = () => localTails.size;
+
 /** A turn is given up after this even if its holder never settles. */
 const TURN_LEASE_MS = ACTION_LOCK_TTL_SECONDS * 1000;
 
@@ -60,14 +63,18 @@ const takeTurn = async (key) => {
     } finally {
         localWaiting--;
     }
-    const lease = setTimeout(release, TURN_LEASE_MS);
-    lease.unref?.();
-
-    return () => {
+    let lease;
+    const giveBack = () => {
         clearTimeout(lease);
         release();
+        // Only if no one has queued since; a newer tail is theirs to clean up.
         if (localTails.get(key) === tail) localTails.delete(key);
     };
+    // The same give-back, so a holder that never settles leaves nothing behind.
+    lease = setTimeout(giveBack, TURN_LEASE_MS);
+    lease.unref?.();
+
+    return giveBack;
 };
 
 /**
@@ -92,4 +99,4 @@ const withLock = async (key, owner, fn) => {
     }
 };
 
-module.exports = { acquireLock, releaseLock, withLock, localWaiters };
+module.exports = { acquireLock, releaseLock, withLock, localWaiters, queuedKeys };

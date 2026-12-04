@@ -107,9 +107,10 @@ const createFakeRedis = () => {
             return 'OK';
         },
 
-        expire: async () => {
+        // 1 only for a key that exists, as Redis answers; the TTL itself is ignored.
+        expire: async (key) => {
             await tick();
-            return 1;
+            return store.has(key) ? 1 : 0;
         },
 
         ping: async () => 'PONG',

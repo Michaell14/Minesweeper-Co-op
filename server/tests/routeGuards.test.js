@@ -8,7 +8,7 @@
  */
 
 const mockRoomRepo = { getFields: jest.fn() };
-const mockPlayerRepo = { exists: jest.fn() };
+const mockPlayerRepo = { touch: jest.fn() };
 
 jest.mock('../data/roomRepo', () => mockRoomRepo);
 jest.mock('../data/playerRepo', () => mockPlayerRepo);
@@ -24,7 +24,7 @@ const fakeSocket = () => ({ id: SOCKET, emit: jest.fn(), leave: jest.fn(), data:
 
 /** The room exists, the player exists, and the player is in it. */
 const everythingPresent = () => {
-    mockPlayerRepo.exists.mockResolvedValue(true);
+    mockPlayerRepo.touch.mockResolvedValue(true);
     mockRoomRepo.getFields.mockResolvedValue({ players: JSON.stringify([SOCKET]), mode: 'co-op' });
 };
 
@@ -59,6 +59,12 @@ describe('what a room guard reads', () => {
         await guard({ socket: fakeSocket(), payload: { room: ROOM } });
 
         expect(mockRoomRepo.getFields).toHaveBeenCalledWith(ROOM, MEMBERSHIP_FIELDS);
+    });
+
+    test('the player check renews their expiry rather than only asking (playerRepo.touch)', async () => {
+        await GUARDS.ROOM_MEMBER({ socket: fakeSocket(), payload: { room: ROOM } });
+
+        expect(mockPlayerRepo.touch).toHaveBeenCalledWith(SOCKET);
     });
 
     test('never a board', () => {
@@ -104,7 +110,7 @@ describe('GUARDS.ROOM_MEMBER', () => {
     });
 
     test('refuses when the player record is gone', async () => {
-        mockPlayerRepo.exists.mockResolvedValue(false);
+        mockPlayerRepo.touch.mockResolvedValue(false);
 
         const result = await GUARDS.ROOM_MEMBER({ socket: fakeSocket(), payload: { room: ROOM } });
 
@@ -163,7 +169,7 @@ describe('GUARDS.ROOM_MEMBER_SILENT', () => {
 
 describe('GUARDS.ROOM_MEMBER_CACHED', () => {
     /** Every Redis read a check costs, across both repos. */
-    const reads = () => mockRoomRepo.getFields.mock.calls.length + mockPlayerRepo.exists.mock.calls.length;
+    const reads = () => mockRoomRepo.getFields.mock.calls.length + mockPlayerRepo.touch.mock.calls.length;
 
     test('admits a player who is in the room', async () => {
         const result = await GUARDS.ROOM_MEMBER_CACHED({ socket: fakeSocket(), payload: { room: ROOM } });
@@ -261,7 +267,7 @@ describe('GUARDS.ROOM_MEMBER_PASS', () => {
         expect(result.ok).toBe(true);
         expect(result.roomState.mode).toBe('co-op');
         expect(mockRoomRepo.getFields).not.toHaveBeenCalled();
-        expect(mockPlayerRepo.exists).not.toHaveBeenCalled();
+        expect(mockPlayerRepo.touch).not.toHaveBeenCalled();
     });
 
     test('shares the pass a hover earned, since the check is the same', async () => {
