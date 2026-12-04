@@ -15,7 +15,7 @@ jest.mock('../utils/initializeClient', () => ({
 
 const { startPvpGame, resetMyBoard, pvpRematch } = require('../controllers/pvpController');
 const { redisClient } = require('../utils/initializeRedisClient');
-const { lockedBy, releasedLock } = require('./setup/lockAssertions');
+const { lockTaken, lockReleased, tookLock, releasedLock, lockKeys } = require('./setup/lockAssertions');
 const { encodeBoard, decodeBoard } = require('../domain/boardCodec');
 
 const ROOM = 'r1';
@@ -224,8 +224,8 @@ describe('resetMyBoard', () => {
 
         await resetMyBoard({ socket: { id: HOST }, room: ROOM, io });
 
-        expect(client.set).toHaveBeenCalledWith(`action_lock:${ROOM}:p0`, lockedBy(HOST), { NX: true, EX: 5 });
-        expect(releasedLock(client, `action_lock:${ROOM}:p0`)).toBe(true);
+        expect(tookLock(`action_lock:${ROOM}:p0`, HOST)).toBe(true);
+        expect(releasedLock(`action_lock:${ROOM}:p0`)).toBe(true);
     });
 
     test('locks the player who asked, not always player one', async () => {
@@ -238,7 +238,7 @@ describe('resetMyBoard', () => {
 
         await resetMyBoard({ socket: { id: GUEST }, room: ROOM, io });
 
-        expect(client.set).toHaveBeenCalledWith(`action_lock:${ROOM}:p1`, lockedBy(GUEST), { NX: true, EX: 5 });
+        expect(tookLock(`action_lock:${ROOM}:p1`, GUEST)).toBe(true);
         expect(roomFields().player2Board).toBeDefined();
         expect(roomFields().player1Board).toBeUndefined();
     });
@@ -258,9 +258,7 @@ describe('resetMyBoard', () => {
         await resetMyBoard({ socket: { id: 'sock-stranger' }, room: ROOM, io });
 
         expect(roomFields()).toEqual({});
-        expect(client.set).not.toHaveBeenCalledWith(
-            expect.stringContaining('action_lock:'), expect.anything(), expect.anything()
-        );
+        expect(lockKeys().filter((key) => key.startsWith('action_lock:'))).toEqual([]);
     });
 });
 
@@ -296,10 +294,10 @@ describe('pvpRematch', () => {
 
         await pvpRematch({ socket: { id: HOST }, room: ROOM, io });
 
-        expect(client.set).toHaveBeenCalledWith(`action_lock:${ROOM}:p0`, lockedBy(HOST), { NX: true, EX: 5 });
-        expect(client.set).toHaveBeenCalledWith(`action_lock:${ROOM}:p1`, lockedBy(HOST), { NX: true, EX: 5 });
-        expect(releasedLock(client, `action_lock:${ROOM}:p0`)).toBe(true);
-        expect(releasedLock(client, `action_lock:${ROOM}:p1`)).toBe(true);
+        expect(tookLock(`action_lock:${ROOM}:p0`, HOST)).toBe(true);
+        expect(tookLock(`action_lock:${ROOM}:p1`, HOST)).toBe(true);
+        expect(releasedLock(`action_lock:${ROOM}:p0`)).toBe(true);
+        expect(releasedLock(`action_lock:${ROOM}:p1`)).toBe(true);
     });
 
     /**
@@ -311,9 +309,7 @@ describe('pvpRematch', () => {
 
         await pvpRematch({ socket: { id: HOST }, room: ROOM, io });
 
-        const locked = client.set.mock.calls
-            .map((c) => c[0])
-            .filter((key) => key.startsWith(`action_lock:${ROOM}:`));
+        const locked = lockKeys().filter((key) => key.startsWith(`action_lock:${ROOM}:`));
         expect(locked).toEqual([`action_lock:${ROOM}:p0`, `action_lock:${ROOM}:p1`]);
     });
 
@@ -344,12 +340,14 @@ describe('pvpRematch', () => {
         await pvpRematch({ socket: { id: HOST }, room: ROOM, io });
 
         // Spelled out so the comparisons cannot pass on an empty set (Math.max()
-        // of nothing is -Infinity). Releases are `eval`; see setup/lockAssertions.js.
-        expect(client.set.mock.invocationCallOrder).toHaveLength(3);
-        expect(client.eval.mock.invocationCallOrder).toHaveLength(3);
+        // of nothing is -Infinity).
+        const isActionLock = ([key]) => key.startsWith(`action_lock:${ROOM}:`);
+        const orders = (spy) => spy.mock.invocationCallOrder.filter((_, i) => isActionLock(spy.mock.calls[i]));
+        expect(orders(lockTaken)).toHaveLength(2);
+        expect(orders(lockReleased)).toHaveLength(2);
 
-        const lastAcquire = Math.max(...client.set.mock.invocationCallOrder);
-        const firstRelease = Math.min(...client.eval.mock.invocationCallOrder);
+        const lastAcquire = Math.max(...orders(lockTaken));
+        const firstRelease = Math.min(...orders(lockReleased));
         const boardWrite = client.hSet.mock.invocationCallOrder[
             client.hSet.mock.calls.findIndex((c) => c[1] && c[1].player1Board)
         ];

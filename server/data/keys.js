@@ -11,8 +11,9 @@ const PLAYER_TTL_SECONDS = 86400;
 const LOCK_TTL_SECONDS = 10;
 
 /**
- * Lease on one move (a few round trips; ~45ms worst with generation). Short,
- * since a process that dies holding it blocks the board for the full lease.
+ * Lease on one turn of an in-memory `withLock` (a move is a few round trips;
+ * ~45ms worst with generation). A holder that never settles hands the turn on
+ * after this, so a hung move cannot wedge its board.
  */
 const ACTION_LOCK_TTL_SECONDS = 5;
 

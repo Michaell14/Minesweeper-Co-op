@@ -111,7 +111,7 @@ server/                   Separate npm package (own package.json, lockfile, node
   routes/
     index.js              The route TABLE — one row per client event (validate, guard, handler)
     register.js           The pipeline every row runs: rate limit -> validate -> guard -> handler
-    guards.js             NONE / ROOM_MEMBER / ROOM_MEMBER_SILENT
+    guards.js             NONE / ROOM_MEMBER / ROOM_MEMBER_SILENT / ROOM_MEMBER_CACHED / ROOM_MEMBER_PASS
     room.js               createRoom, joinRoom, playerLeave — own their refusals
     cells.js              openCell, chordCell, toggleFlag, resetGame, emitConfetti
     social.js             sendEmote, cellHover — rate-limited, refused silently
@@ -120,7 +120,7 @@ server/                   Separate npm package (own package.json, lockfile, node
   validation.js           Pure socket payload validators (limits, coords, membership)
   data/
     keys.js               Every Redis key and TTL. Nothing else builds a key by hand
-    locks.js              SET NX lease mechanics, shared by every repo that takes one
+    locks.js              withLock (in-process queue) + one-shot SET NX locks, shared by every repo
     roomRepo.js           All room reads/writes, incl. boards (stored encoded), players list and locks
     playerRepo.js         All player reads/writes
     sessionRepo.js        Browser sessions, mapping a stable id onto the current socket
@@ -395,22 +395,45 @@ queue, not one per board configuration** — see §5. An entry older than two
 minutes is treated as dead and pruned on the way past, so a socket that vanished
 without its cleanup running cannot sit at the head of the queue forever.
 
-**Locks** — `SET NX EX`
+**Locks in Redis** — `SET NX EX`, the rare one-shot decisions:
 `init_lock:<room>` (co-op first click, 10s) · `winner_lock:<room>` (PVP win
-claim, 10s) · `join_lock:<room>` (PVP capacity check + join, one decision) ·
-`matchmaking:lock` (one pairing decision at a time) · `daily:<date>:gen_lock`
-(serialises board generation — an optimisation, not a correctness requirement,
-10s) · `daily:<date>:start_lock:<token>` (10s) · `action_lock:<room>` (one co-op
-move at a time, 5s) · `action_lock:<room>:p<N>` (one move at a time from PVP
-player N, 5s) · `daily:<date>:action_lock:<token>` (one move at a time on one
-attempt, 5s)
+claim, 10s) · `daily:<date>:gen_lock` (serialises board generation — an
+optimisation, not a correctness requirement, 10s) ·
+`daily:<date>:start_lock:<token>` (10s)
 
-The action locks carry the shorter lease because *every* move takes one, so a
-process that dies holding one blocks that board for its lease. They are scoped as
-tightly as the shared state allows: co-op players genuinely share one board, but
+**Locks in memory** — `withLock`, an in-process queue per key that sends Redis
+nothing (`data/locks.js`): `join_lock:<room>` (PVP capacity check + join, one
+decision) · `matchmaking:lock` (one pairing decision at a time) ·
+`action_lock:<room>` (one co-op move at a time) · `action_lock:<room>:p<N>` (one
+move at a time from PVP player N) · `daily:<date>:action_lock:<token>` (one move
+at a time on one attempt). The names are queue keys, not Redis keys.
+
+These used to be `SET NX` leases too, and every move takes one: two commands a
+move plus a poll every few milliseconds per waiter, on a plan metered in
+ops/sec. An in-memory queue is a complete lock here because every socket lives
+in this one process — there is no socket.io Redis adapter, so a second process
+could not serve these rooms anyway. **If the server ever runs more than one
+process, these must go back to Redis, alongside an adapter.** A deploy that
+briefly overlaps the old dyno is the one window they do not cover. A turn is
+given up after `ACTION_LOCK_TTL_SECONDS` (5s) even if its holder never settles,
+so a hung move costs the queue one lease, as an expiring Redis lock used to.
+
+The action locks are scoped as tightly as the shared state allows: co-op players genuinely share one board, but
 the PVP key is per **player** and the daily key per **attempt**, because those
 own separate fields and must never wait on each other. The mechanics are one
 implementation in `data/locks.js`; each repo only decides which key.
+
+**What a click costs** (`tests/redisCost.test.js`, measured on the second click
+of a burst): a co-op open is at most 4 commands, a PVP open 5, a flag 3. The
+board actions reuse a membership admission (`ROOM_MEMBER_PASS`) and the mode it
+read, scores land as `HINCRBY`, and the scoreboard a move triggers is
+coalesced per room (`queuePlayerStatsUpdate`: sent at once, then at most once
+per 500ms with fresh scores) because each send reads every player's record. The
+move that clears the board sends it immediately, before the win: the client
+files the clear under the group size the last scoreboard showed. A PVP move
+re-checks under its lock that the room's slot is still its socket's, since the
+player record it picked the lock with was read before it. The action lock costs
+nothing (see the locks above).
 
 Players are keyed by socket id, so a reconnect is a new player row. That is why
 a returning browser is identified by its **session** (rooms) or its **daily

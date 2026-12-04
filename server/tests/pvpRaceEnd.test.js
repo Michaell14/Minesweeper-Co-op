@@ -92,7 +92,7 @@ beforeEach(async () => {
 
 /** Plays the winner's last cell, which completes their board. */
 const winTheRace = () =>
-    pvp.openCell(1, 1, ROOM, WINNER, racingRoom(), '2', { pvpPlayerIndex: '0', name: 'Winner' });
+    pvp.openCell(1, 1, ROOM, WINNER, racingRoom(), { pvpPlayerIndex: '0', name: 'Winner' });
 
 describe('the board the loser was racing on', () => {
     test('is sent back to them with the mines in it', async () => {
@@ -129,7 +129,7 @@ describe('moves after the race has been decided', () => {
     const asLoser = { pvpPlayerIndex: '1', name: 'Loser' };
 
     test('opening a cell does nothing', async () => {
-        await pvp.openCell(1, 1, ROOM, LOSER, decided(), '2', asLoser);
+        await pvp.openCell(1, 1, ROOM, LOSER, decided(), asLoser);
 
         expect(client.hSet).not.toHaveBeenCalled();
         expect(mockEmit).not.toHaveBeenCalled();
@@ -169,7 +169,7 @@ describe('moves after the race has been decided', () => {
             key.startsWith('room:') ? decided() : asLoser
         );
 
-        await pvp.openCell(1, 1, ROOM, LOSER, stillOpen, '2', asLoser);
+        await pvp.openCell(1, 1, ROOM, LOSER, stillOpen, asLoser);
 
         const wrote = client.hSet.mock.calls.some(
             ([, fields]) => fields && fields.player2GameWon === 'true'

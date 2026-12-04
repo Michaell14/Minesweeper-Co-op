@@ -11,6 +11,11 @@ const { isValidAvatarId, isValidSessionId } = require('../validation');
 const { SERVER_EVENTS } = require('../../shared/events');
 
 /** Rebroadcasts the score table. Called on join, leave and every score change. */
+/**
+ * Sends the room its scoreboard. Reads the roster fresh every time: a join can
+ * land while a move holds its lock, and a client files a clear under the
+ * group size this scoreboard last told it (hooks/useGameEvents.ts).
+ */
 const updatePlayerStatsInRoom = async (room) => {
     if (!room) return;
     const playersInRoom = await roomRepo.getPlayers(room);
@@ -31,6 +36,65 @@ const updatePlayerStatsInRoom = async (room) => {
 
     io.to(room).emit(SERVER_EVENTS.PLAYER_STATS_UPDATE, updatedStats);
 }
+
+/**
+ * How long a room's scoreboard waits before it is sent again from a move.
+ * Each send reads every player's record, so a burst of clicks used to cost a
+ * read per player per click on a plan metered in operations per second.
+ */
+const STATS_COALESCE_MS = 500;
+
+/** Rooms whose scoreboard went out within the window, and whether a move has scored since. */
+const statsWindows = new Map();
+
+/**
+ * The scoreboard after a scoring move. The first move in a quiet room sends it
+ * at once; moves inside the window that follows are folded into ONE send at
+ * its end, read fresh then, so the last score always arrives. Moves only —
+ * joins, leaves and resets keep calling updatePlayerStatsInRoom directly.
+ * In-process state, which is safe because every socket lives in this process.
+ *
+ * `immediate` is for the move that ends the game: its scoreboard must go out
+ * BEFORE the win, never folded into a send after it, because the client files
+ * the clear under the group size the last scoreboard showed.
+ */
+const queuePlayerStatsUpdate = async (room, { immediate = false } = {}) => {
+    if (!room) return;
+    const open = statsWindows.get(room);
+    if (open) {
+        if (!immediate) {
+            open.pending = true;
+            return;
+        }
+        // Sent now and fresh, so the window owes nothing at its end.
+        open.pending = false;
+        await updatePlayerStatsInRoom(room);
+        return;
+    }
+
+    const batch = { pending: false, timer: null };
+    const closeWindow = () => {
+        if (!batch.pending) {
+            statsWindows.delete(room);
+            return;
+        }
+        batch.pending = false;
+        batch.timer = setTimeout(closeWindow, STATS_COALESCE_MS);
+        batch.timer.unref?.();
+        updatePlayerStatsInRoom(room).catch((error) => console.error('Scoreboard update dropped:', error.message));
+    };
+    statsWindows.set(room, batch);
+    batch.timer = setTimeout(closeWindow, STATS_COALESCE_MS);
+    batch.timer.unref?.();
+
+    await updatePlayerStatsInRoom(room);
+};
+
+/** Drops every open batch and its pending send. For tests that count Redis commands. */
+const cancelQueuedStatsUpdates = () => {
+    for (const batch of statsWindows.values()) clearTimeout(batch.timer);
+    statsWindows.clear();
+};
 
 const resetPlayerScores = async (room) => {
     if (!room) return;
@@ -363,4 +427,12 @@ const removePlayer = async (socket, socketId) => {
     });
 }
 
-module.exports = { updatePlayerStatsInRoom, resetPlayerScores, addPlayerToRoom, removePlayer };
+module.exports = {
+    updatePlayerStatsInRoom,
+    queuePlayerStatsUpdate,
+    cancelQueuedStatsUpdates,
+    STATS_COALESCE_MS,
+    resetPlayerScores,
+    addPlayerToRoom,
+    removePlayer,
+};

@@ -55,6 +55,7 @@ jest.mock('../utils/initializeRedisClient', () => ({
 }));
 
 const roomRepo = require('../data/roomRepo');
+const { cancelQueuedStatsUpdates, queuePlayerStatsUpdate, STATS_COALESCE_MS } = require('../utils/playerUtils');
 const { createEmptyBoard, revealFrom } = require('../domain/board');
 const { encodeBoard, decodeBoard } = require('../domain/boardCodec');
 const { generateBoard } = require('../domain/boardGen');
@@ -124,6 +125,8 @@ const hoverBurst = async (listener, count) => {
 };
 
 beforeEach(() => {
+    // A scoreboard send left queued by the last test would land in this one's count.
+    cancelQueuedStatsUpdates();
     mockRedis.flush();
     mockCommands.length = 0;
     strayReads.length = 0;
@@ -412,5 +415,96 @@ describe('a 16x16 click', () => {
         // One JSON board alone was ~17KB, and this reply holds all three.
         expect(largestReply()).toBeLessThan(2 * 1024);
         expect(bytesMoved()).toBeLessThan(3 * 1024);
+    });
+});
+
+/**
+ * What a click COUNTS. The plan is metered in operations per second, and a
+ * fast player clicks several times a second, so the number of commands per
+ * click is the budget that matters at peak. A co-op open used to cost 13 and
+ * a PVP open 19: the membership check and the mode re-read on every click,
+ * the score read back before writing it, the scoreboard read per player per
+ * click, and an action lock in Redis (a SET NX and a release script per move,
+ * plus a poll per waiter). Measured on the SECOND click, which is what a burst
+ * is made of.
+ */
+describe('a click in a burst', () => {
+    const commandsFor = async (seed, event, first, second) => {
+        seed(quietBoard());
+        const { socket } = aliceSocket();
+        await clickAs(socket, event, ...first);
+        mockCommands.length = 0;
+
+        await clickAs(socket, event, ...second);
+        return mockCommands.map(([command]) => command);
+    };
+
+    test.each([
+        ['co-op', seedCoopGame, 4],
+        ['pvp', seedRace, 5],
+    ])('in %s, an open costs at most %i commands', async (_mode, seed, budget) => {
+        const commands = await commandsFor(seed, CLIENT_EVENTS.OPEN_CELL, [0, 0], [0, 1]);
+
+        expect(commands.length).toBeLessThanOrEqual(budget);
+    });
+
+    test.each([
+        ['co-op', seedCoopGame, 3],
+        ['pvp', seedRace, 3],
+    ])('in %s, a flag costs at most %i commands', async (_mode, seed, budget) => {
+        const commands = await commandsFor(seed, CLIENT_EVENTS.TOGGLE_FLAG, [0, 0], [0, 1]);
+
+        expect(commands.length).toBeLessThanOrEqual(budget);
+    });
+
+    test.each([
+        ['co-op', seedCoopGame],
+        ['pvp', seedRace],
+    ])('in %s, membership and mode are not proven again, and the lock is not in Redis', async (_mode, seed) => {
+        const commands = await commandsFor(seed, CLIENT_EVENTS.OPEN_CELL, [0, 0], [0, 1]);
+
+        expect(commands).not.toContain('exists');
+        expect(commands).not.toContain('hGet');
+        expect(commands).not.toContain('set');
+        expect(commands).not.toContain('eval');
+    });
+});
+
+describe('the scoreboard during a burst', () => {
+    const statsSent = () => mockEmit.mock.calls.filter(([event]) => event === SERVER_EVENTS.PLAYER_STATS_UPDATE);
+
+    test('goes out at once, then once more when the burst ends, with the final score', async () => {
+        seedCoopGame(quietBoard());
+        const { socket } = aliceSocket();
+
+        for (const col of [0, 1, 2, 3]) await clickAs(socket, CLIENT_EVENTS.OPEN_CELL, 0, col);
+        expect(statsSent()).toHaveLength(1);
+
+        await new Promise((resolve) => setTimeout(resolve, STATS_COALESCE_MS + 50));
+
+        expect(statsSent()).toHaveLength(2);
+        const alice = statsSent().at(-1)[1].find((player) => player.name === 'Alice');
+        expect(alice.score).toBe(4);
+    });
+
+    /*
+     * The client files a clear under the group size the last scoreboard told
+     * it (hooks/useGameEvents.ts). Folded into a send after the win, a join
+     * that landed mid-game would be missing from it, and a pair's clear filed
+     * as a solo one.
+     */
+    test('goes out before the win on the move that clears the board, even mid-burst', async () => {
+        seedCoopGame(oneCellFromWinning());
+        const { socket } = aliceSocket();
+        await queuePlayerStatsUpdate(ROOM);        // a window is open, as mid-burst
+        mockEmit.mockClear();
+
+        await clickAs(socket, CLIENT_EVENTS.OPEN_CELL, 0, 0);
+
+        const order = emitted();
+        expect(order).toContain(SERVER_EVENTS.GAME_WON);
+        expect(order.indexOf(SERVER_EVENTS.PLAYER_STATS_UPDATE)).toBeGreaterThanOrEqual(0);
+        expect(order.indexOf(SERVER_EVENTS.PLAYER_STATS_UPDATE)).toBeLessThan(order.indexOf(SERVER_EVENTS.GAME_WON));
+        expect(statsSent().at(-1)[1]).toHaveLength(2);
     });
 });

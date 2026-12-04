@@ -11,6 +11,18 @@ const exists = async (socketId) => {
     return await client.exists(playerKey(socketId));
 };
 
+/**
+ * Whether the player exists, renewing its 24h expiry if so: one EXPIRE, which
+ * answers 1 only for a key that is there. The room guards use this instead of
+ * `exists`, so a record a guard has just admitted cannot expire while that
+ * admission is reused (routes/guards.js), and a move's HINCRBY can never
+ * recreate an expired player as a bare `score` hash with no expiry.
+ */
+const touch = async (socketId) => {
+    const client = await redisClient;
+    return Boolean(await client.expire(playerKey(socketId), PLAYER_TTL_SECONDS));
+};
+
 /** The whole player hash. Returns {} for an unknown player. */
 const getState = async (socketId) => {
     const client = await redisClient;
@@ -58,8 +70,19 @@ const setScore = (socketId, score) => setFields(socketId, { score: score.toStrin
 
 const resetScore = (socketId) => setFields(socketId, { score: '0' });
 
+/**
+ * Adds to the score in ONE command (HINCRBY). A move used to read the score
+ * and write it back, two operations per scoring click, and needed its lock to
+ * keep two clicks from one player from losing a point; an increment cannot.
+ */
+const incrementScore = async (socketId, by) => {
+    const client = await redisClient;
+    return await client.hIncrBy(playerKey(socketId), 'score', by);
+};
+
 module.exports = {
     exists,
+    touch,
     getState,
     getField,
     setFields,
@@ -71,4 +94,5 @@ module.exports = {
     getScore,
     setScore,
     resetScore,
+    incrementScore,
 };

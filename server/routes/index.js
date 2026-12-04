@@ -56,23 +56,23 @@ const ROUTES = [
     { event: CLIENT_EVENTS.JOIN_ROOM, guard: GUARDS.NONE, handler: room.join },
     { event: CLIENT_EVENTS.PLAYER_LEAVE, guard: GUARDS.NONE, handler: room.leave },
 
-    // --- Board actions: room member, or nothing happens ---
+    // --- Board actions: room member, or nothing happens. Sent in bursts, so the admission is reused ---
     {
         event: CLIENT_EVENTS.OPEN_CELL,
         validate: roomAndCell,
-        guard: GUARDS.ROOM_MEMBER,
+        guard: GUARDS.ROOM_MEMBER_PASS,
         handler: cells.open,
     },
     {
         event: CLIENT_EVENTS.CHORD_CELL,
         validate: roomAndCell,
-        guard: GUARDS.ROOM_MEMBER,
+        guard: GUARDS.ROOM_MEMBER_PASS,
         handler: cells.chord,
     },
     {
         event: CLIENT_EVENTS.TOGGLE_FLAG,
         validate: roomAndCell,
-        guard: GUARDS.ROOM_MEMBER,
+        guard: GUARDS.ROOM_MEMBER_PASS,
         handler: cells.flag,
     },
     {

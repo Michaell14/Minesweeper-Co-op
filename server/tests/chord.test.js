@@ -93,7 +93,7 @@ describe('chordCell when the flag count matches the number', () => {
 
         await coop.chordCell(1, 1, ROOM, SOCKET, roomStateWith(board));
 
-        expect(client.hSet).toHaveBeenCalledWith(`player:${SOCKET}`, { score: '7' });
+        expect(client.hIncrBy).toHaveBeenCalledWith(`player:${SOCKET}`, 'score', 7);
     });
 
     test('does not award points for a flagged safe cell it never opened', async () => {
@@ -106,7 +106,7 @@ describe('chordCell when the flag count matches the number', () => {
         await coop.chordCell(1, 1, ROOM, SOCKET, roomStateWith(board));
 
         expect(lastUpdateCells()).toHaveLength(6); // 8 neighbours - 2 flagged
-        expect(client.hSet).toHaveBeenCalledWith(`player:${SOCKET}`, { score: '6' });
+        expect(client.hIncrBy).toHaveBeenCalledWith(`player:${SOCKET}`, 'score', 6);
         const saved = decodeBoard(client.hSet.mock.calls.find((c) => c[1].board)[1].board);
         expect(saved[2][2].isOpen).toBe(false);
     });
@@ -164,10 +164,7 @@ describe('chordCell that detonates more than one mine', () => {
     test('scores nothing, as PVP and the daily do for the same move', async () => {
         await coop.chordCell(1, 1, ROOM, SOCKET, roomStateWith(twoMineBoard()));
 
-        expect(client.hSet).not.toHaveBeenCalledWith(
-            `player:${SOCKET}`,
-            expect.objectContaining({ score: expect.anything() })
-        );
+        expect(client.hIncrBy).not.toHaveBeenCalled();
     });
 });
 
@@ -178,7 +175,7 @@ describe('chordCell when it should do nothing', () => {
         await coop.chordCell(1, 1, ROOM, SOCKET, roomStateWith(board));
 
         expect(lastUpdateCells()).toEqual([]);
-        expect(client.hSet).not.toHaveBeenCalledWith(`player:${SOCKET}`, expect.objectContaining({ score: expect.anything() }));
+        expect(client.hIncrBy).not.toHaveBeenCalled();
     });
 
     test('does not open anything when MORE flags are placed than the number', async () => {
@@ -190,7 +187,7 @@ describe('chordCell when it should do nothing', () => {
         await coop.chordCell(1, 1, ROOM, SOCKET, roomStateWith(board));
 
         expect(lastUpdateCells()).toEqual([]);
-        expect(client.hSet).not.toHaveBeenCalledWith(`player:${SOCKET}`, expect.objectContaining({ score: expect.anything() }));
+        expect(client.hIncrBy).not.toHaveBeenCalled();
     });
 
     test('ignores a chord on a closed cell', async () => {

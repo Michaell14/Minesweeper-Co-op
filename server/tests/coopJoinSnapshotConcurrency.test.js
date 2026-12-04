@@ -10,7 +10,7 @@ const mockRedis = createFakeRedis();
 jest.mock('../utils/initializeRedisClient', () => ({ redisClient: Promise.resolve(mockRedis) }));
 
 const roomRepo = require('../data/roomRepo');
-const { actionLockKey } = require('../data/keys');
+const { localWaiters } = require('../data/locks');
 const { join } = require('../routes/room');
 const { resetGame } = require('../utils/gameUtils');
 const { projectBoard } = require('../domain/board');
@@ -66,14 +66,6 @@ test.each([
         return snapshot;
     });
 
-    const resetBlocked = deferred();
-    const redisSet = mockRedis.set;
-    jest.spyOn(mockRedis, 'set').mockImplementation(async (key, value, options) => {
-        const acquired = await redisSet(key, value, options);
-        if (key === actionLockKey(ROOM) && !acquired) resetBlocked.resolve();
-        return acquired;
-    });
-
     const socket = {
         id: PLAYER, handshake: { auth: {} }, join: jest.fn(), leave: jest.fn(),
         emit: (event, payload) => mockEvents.push({ target: PLAYER, event, payload }),
@@ -81,11 +73,18 @@ test.each([
     const joining = join({ socket, io: { to: mockTo }, payload: { room: ROOM, name: 'Arrival' } });
     await snapshotRead.promise;
     const resetting = resetGame(ROOM);
+    // The action lock is an in-memory queue (data/locks.js): a blocked reset
+    // shows up as a queued turn.
+    let watching = true;
+    const resetQueued = (async () => {
+        while (watching && localWaiters() === 0) await new Promise((resolve) => setImmediate(resolve));
+    })();
     try {
         // Without the action lock, reset completes while the stale snapshot is
         // paused. With it, the reset demonstrably waits before we let join run.
-        await Promise.race([resetting, resetBlocked.promise]);
+        await Promise.race([resetting, resetQueued]);
     } finally {
+        watching = false;
         releaseSnapshot.resolve();
     }
     await Promise.all([joining, resetting]);

@@ -22,7 +22,7 @@ const coop = require('../game/coop');
 const pvp = require('../game/pvp');
 const { openCell, chordCell, toggleFlag, modeOf } = require('../game');
 const { redisClient } = require('../utils/initializeRedisClient');
-const { lockedBy, releasedLock } = require('./setup/lockAssertions');
+const { lockTaken, tookLock, releasedLock, lockKeys } = require('./setup/lockAssertions');
 
 let client;
 
@@ -30,7 +30,6 @@ beforeEach(async () => {
     client = await redisClient;
     jest.clearAllMocks();
     client.hGet.mockResolvedValue('7'); // player score
-    client.set.mockResolvedValue('OK'); // action lock acquired
     client.del.mockResolvedValue(1);
 });
 
@@ -52,7 +51,8 @@ const withMode = (mode) => {
 
 /** A pvp room where the acting socket holds `pvpPlayerIndex` (a Redis string). */
 const withPvpPlayer = (pvpPlayerIndex) => {
-    const roomState = { mode: 'pvp', numRows: '9' };
+    // Both slots name the acting socket, so whichever index it holds, the room agrees.
+    const roomState = { mode: 'pvp', numRows: '9', player1Socket: 'sock-1', player2Socket: 'sock-1' };
     client.hGetAll.mockImplementation(async (key) =>
         key.startsWith('room:') ? roomState : { name: 'P', score: '7', pvpPlayerIndex }
     );
@@ -88,7 +88,7 @@ describe('openCell', () => {
         await openCell(3, 4, 'r1', 'sock-1');
 
         expect(coop.openCell).not.toHaveBeenCalled();
-        expect(pvp.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState, '7', roomState);
+        expect(pvp.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState, roomState);
     });
 
     test('routes a co-op room to the co-op module', async () => {
@@ -97,7 +97,7 @@ describe('openCell', () => {
         await openCell(3, 4, 'r1', 'sock-1');
 
         expect(pvp.openCell).not.toHaveBeenCalled();
-        expect(coop.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState, '7');
+        expect(coop.openCell).toHaveBeenCalledWith(3, 4, 'r1', 'sock-1', roomState);
     });
 
     test('routes a room with no mode field to co-op', async () => {
@@ -109,12 +109,12 @@ describe('openCell', () => {
         expect(pvp.openCell).not.toHaveBeenCalled();
     });
 
-    test('reads the player score alongside room state', async () => {
+    test('does not read the player score: a move adds to it (HINCRBY) instead', async () => {
         withMode('co-op');
 
         await openCell(0, 0, 'r1', 'sock-1');
 
-        expect(client.hGet).toHaveBeenCalledWith('player:sock-1', 'score');
+        expect(client.hGet).not.toHaveBeenCalledWith('player:sock-1', 'score');
         expect(client.hGetAll).toHaveBeenCalledWith('room:r1');
     });
 
@@ -144,7 +144,7 @@ describe('what dispatch reads', () => {
 
         const reads = roomReads();
         expect(reads).toHaveLength(1);
-        expect(client.set.mock.invocationCallOrder[0]).toBeLessThan(reads[0].order);
+        expect(lockTaken.mock.invocationCallOrder[0]).toBeLessThan(reads[0].order);
     });
 
     test.each([
@@ -158,7 +158,7 @@ describe('what dispatch reads', () => {
 
         const reads = roomReads();
         expect(reads).toHaveLength(1);
-        expect(client.set.mock.invocationCallOrder[0]).toBeLessThan(reads[0].order);
+        expect(lockTaken.mock.invocationCallOrder[0]).toBeLessThan(reads[0].order);
     });
 
     test('decides the mode from the mode field alone', async () => {
@@ -167,6 +167,19 @@ describe('what dispatch reads', () => {
         await chordCell(1, 2, 'r1', 'sock-1');
 
         expect(client.hGet).toHaveBeenCalledWith('room:r1', 'mode');
+    });
+
+    test.each([
+        ['openCell', (mode) => openCell(3, 4, 'r1', 'sock-1', mode)],
+        ['chordCell', (mode) => chordCell(1, 2, 'r1', 'sock-1', mode)],
+        ['toggleFlag', (mode) => toggleFlag(5, 5, 'r1', 'sock-1', mode)],
+    ])('%s reads no mode when the guard already read it', async (action, act) => {
+        withPvpPlayer('0');
+
+        await act('pvp');
+
+        expect(client.hGet).not.toHaveBeenCalledWith('room:r1', 'mode');
+        expect(pvp[action]).toHaveBeenCalled();
     });
 });
 
@@ -177,7 +190,7 @@ describe('chordCell', () => {
         await chordCell(1, 2, 'r1', 'sock-1');
 
         expect(coop.chordCell).not.toHaveBeenCalled();
-        expect(pvp.chordCell).toHaveBeenCalledWith(1, 2, 'r1', 'sock-1', roomState);
+        expect(pvp.chordCell).toHaveBeenCalledWith(1, 2, 'r1', 'sock-1', roomState, roomState);
     });
 
     test('routes a co-op room to the co-op module', async () => {
@@ -208,8 +221,8 @@ describe('the co-op action lock', () => {
 
         await act();
 
-        expect(client.set).toHaveBeenCalledWith(ACTION_LOCK, lockedBy('sock-1'), { NX: true, EX: 5 });
-        expect(releasedLock(client, ACTION_LOCK)).toBe(true);
+        expect(tookLock(ACTION_LOCK, 'sock-1')).toBe(true);
+        expect(releasedLock(ACTION_LOCK)).toBe(true);
     });
 
     test('gives it back even when the move throws, or the room wedges', async () => {
@@ -218,7 +231,7 @@ describe('the co-op action lock', () => {
 
         await expect(openCell(3, 4, 'r1', 'sock-1')).rejects.toThrow('boom');
 
-        expect(releasedLock(client, ACTION_LOCK)).toBe(true);
+        expect(releasedLock(ACTION_LOCK)).toBe(true);
     });
 
     test('hands the mode module the snapshot read UNDER the lock, not one from before it', async () => {
@@ -230,7 +243,7 @@ describe('the co-op action lock', () => {
         await chordCell(1, 2, 'r1', 'sock-1');
 
         expect(coop.chordCell).toHaveBeenCalledWith(1, 2, 'r1', 'sock-1', forTheMove);
-        expect(client.set.mock.invocationCallOrder[0]).toBeLessThan(roomReads()[0].order);
+        expect(lockTaken.mock.invocationCallOrder[0]).toBeLessThan(roomReads()[0].order);
     });
 
     test('a pvp room does not take the ROOM lock — the two players race by design', async () => {
@@ -238,7 +251,7 @@ describe('the co-op action lock', () => {
 
         await openCell(3, 4, 'r1', 'sock-1');
 
-        expect(client.set).not.toHaveBeenCalledWith(ACTION_LOCK, expect.anything(), expect.anything());
+        expect(tookLock(ACTION_LOCK)).toBe(false);
     });
 });
 
@@ -253,8 +266,8 @@ describe('the pvp per-player action lock', () => {
 
         await act();
 
-        expect(client.set).toHaveBeenCalledWith('action_lock:r1:p0', lockedBy('sock-1'), { NX: true, EX: 5 });
-        expect(releasedLock(client, 'action_lock:r1:p0')).toBe(true);
+        expect(tookLock('action_lock:r1:p0', 'sock-1')).toBe(true);
+        expect(releasedLock('action_lock:r1:p0')).toBe(true);
     });
 
     test('player two locks a different key, so neither ever waits on the other', async () => {
@@ -262,8 +275,8 @@ describe('the pvp per-player action lock', () => {
 
         await openCell(3, 4, 'r1', 'sock-1');
 
-        expect(client.set).toHaveBeenCalledWith('action_lock:r1:p1', lockedBy('sock-1'), { NX: true, EX: 5 });
-        expect(client.set).not.toHaveBeenCalledWith('action_lock:r1:p0', expect.anything(), expect.anything());
+        expect(tookLock('action_lock:r1:p1', 'sock-1')).toBe(true);
+        expect(tookLock('action_lock:r1:p0')).toBe(false);
     });
 
     test('index 0 is locked, not skipped — pvpPlayerIndex is the string "0"', async () => {
@@ -272,7 +285,7 @@ describe('the pvp per-player action lock', () => {
 
         await openCell(3, 4, 'r1', 'sock-1');
 
-        expect(client.set).toHaveBeenCalledWith('action_lock:r1:p0', lockedBy('sock-1'), { NX: true, EX: 5 });
+        expect(tookLock('action_lock:r1:p0', 'sock-1')).toBe(true);
     });
 
     test('a socket with no index gets no lock, and the move is refused downstream', async () => {
@@ -280,9 +293,7 @@ describe('the pvp per-player action lock', () => {
 
         await openCell(3, 4, 'r1', 'sock-1');
 
-        expect(client.set).not.toHaveBeenCalledWith(
-            expect.stringContaining('action_lock:'), expect.anything(), expect.anything()
-        );
+        expect(lockKeys().filter((key) => key.startsWith('action_lock:'))).toEqual([]);
         expect(pvp.openCell).toHaveBeenCalled();
     });
 });
@@ -294,7 +305,7 @@ describe('toggleFlag', () => {
         await toggleFlag(5, 5, 'r1', 'sock-1');
 
         expect(coop.toggleFlag).not.toHaveBeenCalled();
-        expect(pvp.toggleFlag).toHaveBeenCalledWith(5, 5, 'r1', 'sock-1', roomState);
+        expect(pvp.toggleFlag).toHaveBeenCalledWith(5, 5, 'r1', 'sock-1', roomState, roomState);
     });
 
     test('routes a co-op room to the co-op module', async () => {

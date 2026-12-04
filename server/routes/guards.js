@@ -10,7 +10,8 @@
  * refusal on a spam surface hands a flooding client an amplifier, and evicting
  * would throw a legitimate player out over a cosmetic message.
  * ROOM_MEMBER_CACHED is the silent guard with its answer reused for a moment,
- * for the one route a client sends continuously.
+ * for the one route a client sends continuously; ROOM_MEMBER_PASS is the loud
+ * one reused the same way, for the board actions a player sends in bursts.
  */
 
 const roomRepo = require('../data/roomRepo');
@@ -47,7 +48,8 @@ const none = async () => ({ ok: true });
 const checkMembership = async (socket, room) => {
     const [roomState, playerExists] = await Promise.all([
         roomRepo.getFields(room, MEMBERSHIP_FIELDS),
-        playerRepo.exists(socket.id),
+        // Renews the player's expiry as it checks it: see playerRepo.touch.
+        playerRepo.touch(socket.id),
     ]);
     if (!playerExists || !isPlayerInRoom(roomState, socket.id)) return { ok: false };
 
@@ -73,17 +75,35 @@ const roomMemberSilent = async ({ socket, payload }) => await checkMembership(so
  * caching a refusal would ignore a player for the window after they join.
  * Monotonic clock, as the registrar's rate limiter uses.
  */
-const roomMemberCached = async ({ socket, payload }) => {
+const cachedMembership = async (socket, room) => {
     const now = performance.now();
     const pass = socket.data.memberPass;
-    if (pass && pass.room === payload.room && now < pass.expiresAt && socket.rooms?.has(payload.room)) {
+    if (pass && pass.room === room && now < pass.expiresAt && socket.rooms?.has(room)) {
         return { ok: true, roomState: pass.roomState };
     }
 
-    const result = await checkMembership(socket, payload.room);
+    const result = await checkMembership(socket, room);
     socket.data.memberPass = result.ok
-        ? { room: payload.room, roomState: result.roomState, expiresAt: now + MEMBER_PASS_MS }
+        ? { room, roomState: result.roomState, expiresAt: now + MEMBER_PASS_MS }
         : undefined;
+    return result;
+};
+
+const roomMemberCached = async ({ socket, payload }) => await cachedMembership(socket, payload.room);
+
+/**
+ * ROOM_MEMBER, reusing an admission the same way, for the board actions. A
+ * fast player clicks several times a second, and re-proving membership cost
+ * two Redis reads per click on a metered plan. The handler reads the room
+ * again under its lock anyway, so all it takes from here is the mode, which a
+ * room never changes. A refusal is answered exactly as ROOM_MEMBER answers it.
+ */
+const roomMemberPass = async ({ socket, payload }) => {
+    const result = await cachedMembership(socket, payload.room);
+    if (!result.ok) {
+        socket.emit(SERVER_EVENTS.ROOM_DOES_NOT_EXIST_ERROR);
+        socket.leave(payload.room);
+    }
     return result;
 };
 
@@ -96,6 +116,7 @@ const GUARDS = Object.freeze({
     ROOM_MEMBER: roomMember,
     ROOM_MEMBER_SILENT: roomMemberSilent,
     ROOM_MEMBER_CACHED: roomMemberCached,
+    ROOM_MEMBER_PASS: roomMemberPass,
 });
 
 module.exports = { GUARDS, MEMBERSHIP_FIELDS, MEMBER_PASS_MS };

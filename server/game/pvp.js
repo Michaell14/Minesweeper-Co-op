@@ -9,9 +9,9 @@
  * Lifecycle (start, reset, rematch) lives in controllers/pvpController.js.
  */
 
-const { updatePlayerStatsInRoom } = require('../utils/playerUtils');
+const { queuePlayerStatsUpdate } = require('../utils/playerUtils');
 const { recordForSockets } = require('../utils/statsRecorder');
-const { getAdjacentCells, revealFrom, projectBoard, projectCells } = require('../domain/board');
+const { getAdjacentCells, revealFrom, projectBoard, projectCells, isCleared } = require('../domain/board');
 const { pvpIndexOf } = require('../domain/pvpPlayer');
 const { io } = require('../utils/initializeClient');
 const roomRepo = require('../data/roomRepo');
@@ -80,11 +80,16 @@ const reveal = async (board, r, c, room, socketId, toUpdate, playerIndex) => {
     return -1;
 };
 
-const broadcastProgressUpdate = async (room, socketId, newProgress) => {
-    const opponentSocket = await roomRepo.opponentOf(room, socketId);
+/**
+ * Tells the opponent how far this player has got. Reads nothing: the roster
+ * and `totalSafeCells` come from the snapshot the move took under its lock,
+ * and neither changes mid-race.
+ */
+const broadcastProgressUpdate = (roomState, socketId, newProgress) => {
+    const opponentSocket = roomRepo.playersFrom(roomState).find((p) => p !== socketId);
 
     if (opponentSocket) {
-        const totalSafeCells = parseInt(await roomRepo.getField(room, 'totalSafeCells') || '0', 10);
+        const totalSafeCells = parseInt(roomState.totalSafeCells || '0', 10);
         io.to(opponentSocket).emit(SERVER_EVENTS.PVP_OPPONENT_PROGRESS, {
             progress: newProgress,
             totalSafeCells,
@@ -203,7 +208,7 @@ const checkWin = async (board, room, socketId, playerIndex) => {
     }
 };
 
-const openCell = async (row, col, room, socketId, roomState, playerScore, playerData) => {
+const openCell = async (row, col, room, socketId, roomState, playerData) => {
     if (roomState.pvpStarted !== 'true') {
         return;
     }
@@ -249,26 +254,27 @@ const openCell = async (row, col, room, socketId, roomState, playerScore, player
         return;
     }
 
-    // Re-read: `reveal` may have written to the room since the snapshot was taken.
-    const currentProgress = parseInt((await roomRepo.getField(room, progressKey)) || '0', 10);
+    // From the snapshot: progress is this player's alone, written only by
+    // moves and resets that hold this same lock, and a mine (the one write
+    // `reveal` makes) has already returned above.
+    const currentProgress = parseInt(roomState[progressKey] || '0', 10);
     const newProgress = currentProgress + safeCellsRevealed;
-    await roomRepo.setFields(room, { [progressKey]: newProgress.toString() });
-
-    await broadcastProgressUpdate(room, socketId, newProgress);
 
     if (safeCellsRevealed > 0) {
-        const currentScore = parseInt(playerScore || '0', 10) || 0;
-        await playerRepo.setScore(socketId, currentScore + safeCellsRevealed);
-        await updatePlayerStatsInRoom(room);
+        broadcastProgressUpdate(roomState, socketId, newProgress);
+        await playerRepo.incrementScore(socketId, safeCellsRevealed);
+        await queuePlayerStatsUpdate(room, { immediate: isCleared(board) });
     }
 
-    await roomRepo.setPvpBoard(room, playerIndex, board);
+    // The progress lands in the same HSET as the board.
+    await roomRepo.setPvpBoard(room, playerIndex, board, { [progressKey]: newProgress.toString() });
     await checkWin(board, room, socketId, playerIndex);
     io.to(socketId).emit(SERVER_EVENTS.PVP_UPDATE_CELLS, projectCells(toUpdate));
 };
 
-const chordCell = async (row, col, room, socketId, roomState) => {
-    const playerData = await playerRepo.getState(socketId);
+const chordCell = async (row, col, room, socketId, roomState, knownPlayer) => {
+    // game/index.js hands over the player it read to pick the lock.
+    const playerData = knownPlayer || await playerRepo.getState(socketId);
     const playerIndex = playerIndexOf(playerData, socketId);
     if (playerIndex === null) return;
     const { gameOverKey, gameWonKey, progressKey } = playerKeys(playerIndex);
@@ -308,20 +314,20 @@ const chordCell = async (row, col, room, socketId, roomState) => {
         const newProgress = currentProgress + totalSafeCellsRevealed;
         await roomRepo.setFields(room, { [progressKey]: newProgress.toString() });
 
-        await broadcastProgressUpdate(room, socketId, newProgress);
+        broadcastProgressUpdate(roomState, socketId, newProgress);
 
-        const currentScore = await playerRepo.getScore(socketId);
-        await playerRepo.setScore(socketId, currentScore + totalSafeCellsRevealed);
+        await playerRepo.incrementScore(socketId, totalSafeCellsRevealed);
+        await queuePlayerStatsUpdate(room, { immediate: isCleared(board) });
     }
 
-    await updatePlayerStatsInRoom(room);
     await checkWin(board, room, socketId, playerIndex);
     io.to(socketId).emit(SERVER_EVENTS.PVP_UPDATE_CELLS, projectCells(toUpdate));
     await roomRepo.setPvpBoard(room, playerIndex, board);
 };
 
-const toggleFlag = async (row, col, room, socketId, roomState) => {
-    const playerData = await playerRepo.getState(socketId);
+const toggleFlag = async (row, col, room, socketId, roomState, knownPlayer) => {
+    // game/index.js hands over the player it read to pick the lock.
+    const playerData = knownPlayer || await playerRepo.getState(socketId);
     const playerIndex = playerIndexOf(playerData, socketId);
     if (playerIndex === null) return;
     const { gameOverKey, gameWonKey } = playerKeys(playerIndex);

@@ -19,7 +19,7 @@ const createFakeRedis = () => {
     };
 
     return {
-        /** Every key a SET NX was attempted on, in order — for asserting on locking. */
+        /** Every key a SET NX was attempted on, in order: the one-shot locks (init, winner, daily start). `withLock` sends none. */
         locksTaken: () => [...lockAttempts],
 
         /** Seed a hash synchronously, before the code under test starts. */
@@ -80,6 +80,14 @@ const createFakeRedis = () => {
             return removed;
         },
 
+        hIncrBy: async (key, field, by) => {
+            await tick();
+            const hash = hashAt(key);
+            const next = (parseInt(hash[field] || '0', 10) || 0) + Number(by);
+            hash[field] = String(next);
+            return next;
+        },
+
         exists: async (key) => {
             await tick();
             return store.has(key) ? 1 : 0;
@@ -99,23 +107,10 @@ const createFakeRedis = () => {
             return 'OK';
         },
 
-        expire: async () => {
+        // 1 only for a key that exists, as Redis answers; the TTL itself is ignored.
+        expire: async (key) => {
             await tick();
-            return 1;
-        },
-
-        /*
-         * Simulates the one script the server runs (data/locks.js's
-         * release-if-owned) rather than interpreting Lua; anything else throws.
-         */
-        eval: async (script, { keys = [], arguments: args = [] } = {}) => {
-            await tick();
-            if (!script.includes('redis.call("del", KEYS[1])')) {
-                throw new Error('fakeRedis.eval only implements the release-if-owned script');
-            }
-            if (store.get(keys[0]) !== args[0]) return 0;
-            store.delete(keys[0]);
-            return 1;
+            return store.has(key) ? 1 : 0;
         },
 
         ping: async () => 'PONG',

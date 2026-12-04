@@ -15,6 +15,7 @@ jest.mock('../utils/initializeClient', () => ({
 }));
 
 const { createFakeRedis } = require('./setup/fakeRedis');
+const { lockKeys } = require('./setup/lockAssertions');
 const mockRedis = createFakeRedis();
 
 jest.mock('../utils/initializeRedisClient', () => ({
@@ -172,7 +173,6 @@ describe('two different players', () => {
         expect(openCoords(storedBoard())).toEqual(['0,0']);
         expect(openCoords(decodeBoard(mockRedis.read(`daily:${DATE}:attempt:tok-2`).board))).toEqual(['1,1']);
 
-        const lockKeys = mockRedis.locksTaken();
-        expect(new Set(lockKeys).size).toBe(2);
+        expect(new Set(lockKeys()).size).toBe(2);
     });
 });

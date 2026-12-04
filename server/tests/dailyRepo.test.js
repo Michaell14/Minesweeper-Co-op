@@ -7,7 +7,7 @@ const keys = require('../data/keys');
 const dailyRepo = require('../data/dailyRepo');
 const { encodeBoard } = require('../domain/boardCodec');
 const { redisClient } = require('../utils/initializeRedisClient');
-const { lockedBy, releasedLock } = require('./setup/lockAssertions');
+const { tookLock, releasedLock } = require('./setup/lockAssertions');
 
 let client;
 
@@ -238,12 +238,12 @@ describe('locks', () => {
         expect(client.del).toHaveBeenCalledWith('daily:2026-07-30:start_lock:tok-1');
     });
 
-    test('the action lock is scoped per attempt, on the shorter move lease', async () => {
+    test('the action lock is scoped per attempt', async () => {
         const ran = await dailyRepo.withAttemptLock('2026-07-30', 'tok-1', 'sock-1', async () => 'ran');
 
         expect(ran).toBe('ran');
-        expect(client.set).toHaveBeenCalledWith('daily:2026-07-30:action_lock:tok-1', lockedBy('sock-1'), { NX: true, EX: 5 });
-        expect(releasedLock(client, 'daily:2026-07-30:action_lock:tok-1')).toBe(true);
+        expect(tookLock('daily:2026-07-30:action_lock:tok-1', 'sock-1')).toBe(true);
+        expect(releasedLock('daily:2026-07-30:action_lock:tok-1')).toBe(true);
     });
 
     test('two attempts never share an action lock, so players do not wait on each other', () => {
@@ -259,6 +259,6 @@ describe('locks', () => {
             dailyRepo.withAttemptLock('2026-07-30', 'tok-1', 'sock-1', async () => { throw new Error('boom'); })
         ).rejects.toThrow('boom');
 
-        expect(releasedLock(client, 'daily:2026-07-30:action_lock:tok-1')).toBe(true);
+        expect(releasedLock('daily:2026-07-30:action_lock:tok-1')).toBe(true);
     });
 });

@@ -8,7 +8,8 @@ const roomRepo = require('../data/roomRepo');
 const playerRepo = require('../data/playerRepo');
 const { encodeBoard } = require('../domain/boardCodec');
 const { redisClient } = require('../utils/initializeRedisClient');
-const { lockedBy, releasedLock } = require('./setup/lockAssertions');
+const { lockTaken, lockReleased, tookLock, releasedLock } = require('./setup/lockAssertions');
+const { queuedKeys } = require('../data/locks');
 
 let client;
 
@@ -228,116 +229,141 @@ describe('roomRepo', () => {
 });
 
 describe('withActionLock', () => {
-    beforeEach(() => {
-        client.set.mockResolvedValue('OK');
-        client.eval.mockResolvedValue(1);
-    });
+    const tick = () => new Promise((resolve) => setImmediate(resolve));
 
     test('runs the move with the lock held and hands it back after', async () => {
         const order = [];
-        client.set.mockImplementation(async () => { order.push('acquire'); return 'OK'; });
-        client.eval.mockImplementation(async () => { order.push('release'); return 1; });
+        lockTaken.mockImplementationOnce(() => order.push('take'));
+        lockReleased.mockImplementationOnce(() => order.push('release'));
 
         const result = await roomRepo.withActionLock('r1', 'sock-1', async () => {
             order.push('move');
             return 'done';
         });
 
-        expect(order).toEqual(['acquire', 'move', 'release']);
+        expect(order).toEqual(['take', 'move', 'release']);
         expect(result).toBe('done');
-        expect(client.set).toHaveBeenCalledWith('action_lock:r1', lockedBy('sock-1'), { NX: true, EX: 5 });
+        expect(tookLock('action_lock:r1', 'sock-1')).toBe(true);
     });
 
-    test('a contender waits for the lock instead of losing its move', async () => {
-        // Taken twice, then free: one player clicking while another's move is in flight.
-        client.set
-            .mockResolvedValueOnce(null)
-            .mockResolvedValueOnce(null)
-            .mockResolvedValueOnce('OK');
-        const move = jest.fn(async () => 'ran');
+    /*
+     * Every socket is in this one process, so the queue is the whole lock: it
+     * sends Redis nothing. A Redis SET NX lease cost two commands a move, and a
+     * poll every few milliseconds per waiter, on a plan metered in ops/sec.
+     */
+    test('costs Redis nothing', async () => {
+        await roomRepo.withActionLock('r1', 'sock-1', async () => 'done');
 
-        expect(await roomRepo.withActionLock('r1', 'sock-2', move)).toBe('ran');
-
-        expect(move).toHaveBeenCalledTimes(1);
-        expect(client.set).toHaveBeenCalledTimes(3);
+        expect(client.set).not.toHaveBeenCalled();
+        expect(client.del).not.toHaveBeenCalled();
     });
 
-    test('releases the lock when the move throws, or the room wedges for a lease', async () => {
+    test('a contender waits its turn instead of losing its move', async () => {
+        const order = [];
+        let release;
+        const holding = new Promise((resolve) => { release = resolve; });
+        const first = roomRepo.withActionLock('r1', 'sock-1', async () => {
+            order.push('first starts');
+            await holding;
+            order.push('first ends');
+        });
+        const second = roomRepo.withActionLock('r1', 'sock-2', async () => {
+            order.push('second');
+            return 'ran';
+        });
+
+        for (let i = 0; i < 20; i++) await tick();
+        expect(order).toEqual(['first starts']);
+
+        release();
+        expect(await second).toBe('ran');
+        await first;
+        expect(order).toEqual(['first starts', 'first ends', 'second']);
+    });
+
+    test('contenders run in arrival order', async () => {
+        const order = [];
+        await Promise.all(['a', 'b', 'c'].map((who) =>
+            roomRepo.withActionLock('r1', who, async () => {
+                await tick();
+                order.push(who);
+            })));
+
+        expect(order).toEqual(['a', 'b', 'c']);
+    });
+
+    test('different keys never wait on each other', async () => {
+        let release;
+        const holding = new Promise((resolve) => { release = resolve; });
+        const first = roomRepo.withActionLock('r1', 'sock-1', async () => await holding);
+
+        expect(await roomRepo.withActionLock('r2', 'sock-2', async () => 'ran')).toBe('ran');
+
+        release();
+        await first;
+    });
+
+    test('a move that never settles holds the queue for one lease, not forever', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+        try {
+            roomRepo.withActionLock('r1', 'sock-1', () => new Promise(() => {}));
+            const second = roomRepo.withActionLock('r1', 'sock-2', async () => 'ran');
+
+            await jest.advanceTimersByTimeAsync(keys.ACTION_LOCK_TTL_SECONDS * 1000);
+
+            expect(await second).toBe('ran');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('a holder that never settles leaves nothing in memory once its lease ends', async () => {
+        jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+        try {
+            roomRepo.withActionLock('abandoned', 'sock-1', () => new Promise(() => {}));
+            await jest.advanceTimersByTimeAsync(0);
+            expect(queuedKeys()).toBe(1);
+
+            await jest.advanceTimersByTimeAsync(keys.ACTION_LOCK_TTL_SECONDS * 1000);
+
+            expect(queuedKeys()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    test('hands the turn on when the move throws, or the room wedges for a lease', async () => {
         await expect(
             roomRepo.withActionLock('r1', 'sock-1', async () => { throw new Error('boom'); })
         ).rejects.toThrow('boom');
 
-        expect(releasedLock(client, 'action_lock:r1')).toBe(true);
-    });
-
-    test('does not release a lock it never held', async () => {
-        // A caller that gave up waiting must not delete the real holder's key.
-        jest.spyOn(Date, 'now')
-            .mockReturnValueOnce(0)              // deadline is computed from this
-            .mockReturnValue(Number.MAX_SAFE_INTEGER);
-        client.set.mockResolvedValue(null);      // never free
-
-        await expect(roomRepo.withActionLock('r1', 'sock-2', async () => 'ran anyway'))
-            .rejects.toThrow(/never came free/);
-
-        expect(client.eval).not.toHaveBeenCalled();
-        Date.now.mockRestore();
-    });
-
-    /*
-     * A move can outlive the short lease, and its release would then delete
-     * the next holder's lock. The value is per acquisition, not per socket:
-     * on a per-player PVP/daily lock the contention is one socket's own moves.
-     */
-    describe('releasing a lock the lease already took away', () => {
-        test('holds a value unique to this acquisition, not just the owner', async () => {
-            await roomRepo.withActionLock('r1', 'sock-1', async () => 'a');
-            await roomRepo.withActionLock('r1', 'sock-1', async () => 'b');
-
-            const [first, second] = client.set.mock.calls.map(([, value]) => value);
-            expect(first).toContain('sock-1');
-            expect(second).toContain('sock-1');
-            expect(first).not.toBe(second);
-        });
-
-        test('the release is conditional on still holding it', async () => {
-            await roomRepo.withActionLock('r1', 'sock-1', async () => 'done');
-
-            const [script, options] = client.eval.mock.calls[0];
-            expect(script).toContain('redis.call("get", KEYS[1])');
-            expect(options.keys).toEqual(['action_lock:r1']);
-            // The acquisition token, so a re-acquired key is left alone.
-            expect(options.arguments[0]).toBe(client.set.mock.calls[0][1]);
-        });
+        expect(releasedLock('action_lock:r1')).toBe(true);
+        expect(await roomRepo.withActionLock('r1', 'sock-2', async () => 'next')).toBe('next');
     });
 
     test('withPvpActionLock locks that player alone', async () => {
         await roomRepo.withPvpActionLock('r1', 1, 'sock-2', async () => 'ran');
 
-        expect(client.set).toHaveBeenCalledWith('action_lock:r1:p1', lockedBy('sock-2'), { NX: true, EX: 5 });
-        expect(releasedLock(client, 'action_lock:r1:p1')).toBe(true);
-    });
-
-    /*
-     * Running unlocked is the racing write the lock exists to prevent: 203
-     * concurrent daily opens once lost 62 cells. A refused move can be retried.
-     */
-    test('an exhausted wait refuses the move rather than running it unlocked', async () => {
-        jest.spyOn(Date, 'now')
-            .mockReturnValueOnce(0)
-            .mockReturnValue(Number.MAX_SAFE_INTEGER);
-        client.set.mockResolvedValue(null);
-        const move = jest.fn(async () => 'ran');
-
-        await expect(roomRepo.withActionLock('r1', 'sock-2', move))
-            .rejects.toThrow(/never came free/);
-
-        expect(move).not.toHaveBeenCalled();
-        Date.now.mockRestore();
+        expect(tookLock('action_lock:r1:p1', 'sock-2')).toBe(true);
+        expect(releasedLock('action_lock:r1:p1')).toBe(true);
     });
 });
 
 describe('playerRepo', () => {
+    /*
+     * The room guards check membership with this, and reuse the answer for a
+     * few seconds. Renewing the expiry as it checks means a player admitted
+     * that way cannot expire under a live pass, where a move's HINCRBY would
+     * recreate them as a bare score hash with no expiry.
+     */
+    test('touch renews the 24h expiry, and reports whether the player exists', async () => {
+        client.expire.mockResolvedValueOnce(1).mockResolvedValueOnce(0);
+
+        expect(await playerRepo.touch('sock-1')).toBe(true);
+        expect(await playerRepo.touch('sock-gone')).toBe(false);
+        expect(client.expire).toHaveBeenCalledWith('player:sock-1', 86400);
+    });
+
     test('reads and writes go to the player hash', async () => {
         client.hGetAll.mockResolvedValue({ name: 'Mike' });
 
