@@ -12,6 +12,9 @@ import { playSound, type SoundName } from "@/lib/sound";
 import type { ClientToServerEvents } from "@/shared/socketPayloads";
 import { boardProperties, forgetMeasuredGame, requestDailyStart, requestPlay, resolvePlay } from '@/lib/analytics';
 
+/** What a solo game needs to know about its board. */
+export interface SoloBoard { rows: number; cols: number; mines: number }
+
 /** The emits that take a room code and a cell. */
 type CellActionEvent = 'openCell' | 'chordCell' | 'toggleFlag' | 'cellHover';
 
@@ -207,6 +210,42 @@ export function useGameActions(socket: AppSocket | null) {
         useMinesweeperStore.getState().setMatchSearching(false);
         socket.emit(CLIENT_EVENTS.START_PRACTICE_RACE, { name });
     }, [socket]);
+
+    const shareReplay = useCallback(() => {
+        const store = useMinesweeperStore.getState();
+        if (!socket || !store.room || store.replayState === 'saving') return;
+        store.startSavingReplay();
+        socket.emit(CLIENT_EVENTS.SHARE_REPLAY, { room: store.room });
+    }, [socket]);
+
+    /** A Discord call's room: joined, or created with this board by whoever gets there first. */
+    const enterRoom = useCallback((room: string, board: SoloBoard) => {
+        if (!socket) return;
+        const store = useMinesweeperStore.getState();
+        requestPlay(socket, 'discord');
+        store.setRoom(room);
+        store.setJoinPending('join');
+        socket.emit(CLIENT_EVENTS.ENTER_ROOM, {
+            room, name: store.name, numRows: board.rows, numCols: board.cols, numMines: board.mines,
+        });
+    }, [socket]);
+
+    /** The homepage board's first click: opens a one-player room and plays that cell. */
+    const startSolo = useCallback(
+        (board: SoloBoard, row: number, col: number) => {
+            const store = useMinesweeperStore.getState();
+            if (!socket || store.joinPending || store.playerJoined) return;
+            requestPlay(socket, 'solo');
+            store.setJoinPending('solo');
+            playSound('reveal');
+            store.setCascadeOrigin({ row, col });
+            socket.emit(CLIENT_EVENTS.START_SOLO, {
+                numRows: board.rows, numCols: board.cols, numMines: board.mines, row, col,
+                ...(store.name && { name: store.name }),
+            });
+        },
+        [socket]
+    );
 
     /** No room, no action. */
     const emitCellAction = useCallback(
@@ -409,6 +448,9 @@ export function useGameActions(socket: AppSocket | null) {
         findMatch,
         cancelMatch,
         startPracticeRace,
+        startSolo,
+        enterRoom,
+        shareReplay,
         openCell,
         chordCell,
         toggleFlag,

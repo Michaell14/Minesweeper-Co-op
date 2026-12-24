@@ -111,7 +111,12 @@ export default function AccountMenu() {
                     Signing in stores the id your OAuth provider gives us, the email
                     address it reports, your display name, your chosen avatar — and,
                     as you play, your settings, saved themes and the game results
-                    behind your private stats. Your account data is not used for advertising.
+                    behind your stats. Your account data is not used for advertising.
+                </p>
+                <p className="text-pixel-sm">
+                    Only you see your stats unless you turn on &ldquo;Show me in the rankings&rdquo; in
+                    your profile. Then anyone can see your display name, avatar, records, wins and badges.
+                    Sharing a replay lets anyone with its link watch that game and see your name.
                 </p>
                 <p className="text-pixel-sm">
                     We use Vercel Analytics to understand page visits and feature

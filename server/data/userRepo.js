@@ -7,6 +7,7 @@
 
 const { query } = require('../utils/initializePgClient');
 const { generateFriendCode } = require('../domain/friendCode');
+const { newPublicId } = require('../domain/publicId');
 
 /** camelCase view of a row; nothing secret. */
 const rowToUser = (row) => ({
@@ -103,7 +104,33 @@ const findByFriendCode = async (code) => {
     return result.rows[0] ? rowToUser(result.rows[0]) : null;
 };
 
+const visibilityOf = (row) => ({ isPublic: row.is_public, publicId: row.is_public ? row.public_id : null });
+
+const getVisibility = async (id) => {
+    const { rows } = await query('SELECT is_public, public_id FROM users WHERE id = $1', [id]);
+    return rows[0] ? visibilityOf(rows[0]) : { isPublic: false, publicId: null };
+};
+
+/** Opts in or out of the rankings. The id is minted once and kept, so an old link works again. */
+const setVisibility = async (id, isPublic) => {
+    const { rows } = await query(
+        `UPDATE users SET is_public = $2, public_id = COALESCE(public_id, $3)
+         WHERE id = $1 RETURNING is_public, public_id`,
+        [id, isPublic, newPublicId()],
+    );
+    return rows[0] ? visibilityOf(rows[0]) : null;
+};
+
+/** The account behind a public profile link, or null when it is private or gone. */
+const findPublic = async (publicId) => {
+    const { rows } = await query('SELECT * FROM users WHERE public_id = $1 AND is_public', [publicId]);
+    return rows[0] ? rowToUser(rows[0]) : null;
+};
+
 module.exports = {
+    getVisibility,
+    setVisibility,
+    findPublic,
     getOrCreateUser,
     getUserById,
     updateUser,

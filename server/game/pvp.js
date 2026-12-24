@@ -11,6 +11,7 @@
 
 const { queuePlayerStatsUpdate } = require('../utils/playerUtils');
 const { recordForSockets } = require('../utils/statsRecorder');
+const { settleRated } = require('../utils/ratedRace');
 const { getAdjacentCells, revealFrom, projectBoard, projectCells, isCleared } = require('../domain/board');
 const { pvpIndexOf } = require('../domain/pvpPlayer');
 const { io } = require('../utils/initializeClient');
@@ -198,6 +199,7 @@ const checkWin = async (board, room, socketId, playerIndex) => {
                     console.error('Stats write dropped:', error.message);
                 }
 
+                await settleRated(room, roomRepo.pvpSlotOf(roomState, socketId));
                 await roomRepo.releaseWinnerLock(room);
             }
         } else {

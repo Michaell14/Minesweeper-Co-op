@@ -11,6 +11,7 @@ const BOARD_SIZES = [
     { title: 'Small', rows: 9, cols: 9 },
     { title: 'Medium', rows: 16, cols: 16 },
     { title: 'Large', rows: 20, cols: 16 },
+    { title: 'Wide', rows: 16, cols: 30 },
 ];
 
 /** Label used for hand-rolled dimensions. */
@@ -46,8 +47,10 @@ const BOARD_LIMITS = {
     MIN_ROWS: 8,
     MAX_ROWS: 32,
     MIN_COLS: 8,
-    MAX_COLS: 16,
+    MAX_COLS: 30,
     MIN_MINES: 1,
+    /** Generation runs on the one server process: 512 cells peaks near 150ms, 960 near 250ms. */
+    MAX_CELLS: 512,
 };
 
 /** Most mines a board of this area can hold; mirrors `isValidBoardConfig`'s "under half" rule. */
@@ -107,11 +110,25 @@ const ALL_PRESETS = BOARD_SIZES.flatMap((size) =>
     }))
 );
 
+/**
+ * The three boards every minesweeper player knows, and the only ones ranked.
+ * Expert is 99 mines at MAX_SAFE_DENSITY: 0 of 400 generated boards needed a guess.
+ */
+const CLASSIC_BOARDS = [
+    { id: 'beginner', title: 'Beginner', size: 'Small', difficulty: 'Easy' },
+    { id: 'intermediate', title: 'Intermediate', size: 'Medium', difficulty: 'Medium' },
+    { id: 'expert', title: 'Expert', size: 'Wide', difficulty: 'Extreme' },
+].map(({ id, title, size, difficulty }) => {
+    const { rows, cols } = sizePreset(size);
+    return { id, title, rows, cols, mines: mineCountFor(rows, cols, difficulty) };
+});
+
 /** Playable? Mines stay under half the board so the 3x3 first-click safe zone always fits. */
 const isValidBoardConfig = (numRows, numCols, numMines) => {
     const { MIN_ROWS, MAX_ROWS, MIN_COLS, MAX_COLS, MIN_MINES } = BOARD_LIMITS;
     if (typeof numRows !== 'number' || numRows < MIN_ROWS || numRows > MAX_ROWS) return false;
     if (typeof numCols !== 'number' || numCols < MIN_COLS || numCols > MAX_COLS) return false;
+    if (numRows * numCols > BOARD_LIMITS.MAX_CELLS) return false;
     if (typeof numMines !== 'number' || numMines < MIN_MINES) return false;
     return numMines < (numRows * numCols) / 2;
 };
@@ -126,6 +143,7 @@ module.exports = {
     DEFAULT_PRESET,
     DAILY_PRESET,
     ALL_PRESETS,
+    CLASSIC_BOARDS,
     BOARD_LIMITS,
     maxMinesFor,
     mineCountFor,

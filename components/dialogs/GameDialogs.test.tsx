@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 const renderDialogs = () => {
-    const actions = { resetGame: vi.fn(), resetMyBoard: vi.fn(), pvpRematch: vi.fn(), addRoomFriend: vi.fn() };
+    const actions = { resetGame: vi.fn(), resetMyBoard: vi.fn(), pvpRematch: vi.fn(), addRoomFriend: vi.fn(), shareReplay: vi.fn() };
     render(<GameDialogs {...actions} />);
     // jsdom lacks native method="dialog" submission; browser smoke verifies closing.
     document.querySelectorAll('dialog form').forEach((form) =>

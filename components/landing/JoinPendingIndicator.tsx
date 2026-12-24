@@ -28,7 +28,7 @@ export default function JoinPendingIndicator() {
 
     return (
         <div role="status" aria-live="polite" className="mt-6 text-center text-pixel-sm text-ink-muted">
-            <p>{pending === 'create' ? 'Creating room…' : 'Joining room…'}</p>
+            <p>{pending === 'solo' ? 'Starting your game…' : pending === 'create' ? 'Creating room…' : 'Joining room…'}</p>
             {slow && <p className="mt-2 text-pixel-2xs">Still trying — the server may be waking up.</p>}
         </div>
     );

@@ -15,6 +15,8 @@ const { io } = require('../utils/initializeClient');
 const roomRepo = require('../data/roomRepo');
 const playerRepo = require('../data/playerRepo');
 const { recordForSockets } = require('../utils/statsRecorder');
+const runLog = require('../utils/runLog');
+const { finishRun } = require('../utils/runRecorder');
 const { SERVER_EVENTS } = require('../../shared/events');
 
 /**
@@ -29,8 +31,9 @@ const readAfterMove = (room) => roomRepo.getFields(room, AFTER_MOVE_FIELDS);
 /**
  * Returns safe cells opened, -1 for a fatal mine, or -2 for a nonfatal mine.
  * Relaxed rooms spend one shared life; either mine result stops a chord.
+ * `move` is the click behind it, logged here when it is the one that ends the run.
  */
-const reveal = async (board, r, c, room, socketId, toUpdate, roomState) => {
+const reveal = async (board, r, c, room, socketId, toUpdate, roomState, move) => {
     const { hitMine, cellsRevealed } = revealFrom(board, r, c, toUpdate);
     if (!hitMine) return cellsRevealed;
 
@@ -71,6 +74,8 @@ const reveal = async (board, r, c, room, socketId, toUpdate, roomState) => {
     } catch (error) {
         console.error('Stats write dropped:', error.message);
     }
+    runLog.record(room, { ...move, actor: socketId, opened: toUpdate });
+    finishRun(room, { board, won: false, endedAt });
     return -1;
 };
 
@@ -110,9 +115,16 @@ const openCell = async (row, col, room, socketId, roomState) => {
                 const shouldNoGuess = roomState.noGuess !== 'false';
                 board = generateBoard(numRows, numCols, numMines, row, col, { noGuess: shouldNoGuess });
                 // The clock starts on the first reveal: a room can sit open for minutes first.
+                const startedAt = Date.now();
                 await roomRepo.setBoard(room, board, {
                     initialized: 'true',
-                    startedAt: Date.now().toString()
+                    startedAt: startedAt.toString()
+                });
+                runLog.begin(room, {
+                    board,
+                    startedAt,
+                    players: roomRepo.playersFrom(roomState),
+                    soloRules: roomState.relaxed !== 'true' && shouldNoGuess,
                 });
                 await roomRepo.releaseInitLock(room);
                 justInitialized = true;
@@ -143,7 +155,9 @@ const openCell = async (row, col, room, socketId, roomState) => {
     }
 
     const toUpdate = [];
-    const safeCellsRevealed = await reveal(board, row, col, room, socketId, toUpdate, roomState);
+    const move = { kind: 'open', row, col };
+    const safeCellsRevealed = await reveal(board, row, col, room, socketId, toUpdate, roomState, move);
+    if (safeCellsRevealed !== -1) runLog.record(room, { ...move, actor: socketId, opened: toUpdate });
 
     // One point per safe cell opened, cascades included, the same rule PVP
     // uses (server/tests/scoringParity.test.js). A detonation (-1) scores nothing.
@@ -195,11 +209,12 @@ const chordCell = async (row, col, room, socketId, roomState) => {
 
     let scoreIncrement = 0;
     const toUpdate = [];
+    const move = { kind: 'chord', row, col };
 
     if (flaggedCells === board[row][col].nearbyMines) {
         for (const adj of adjacentCells) {
             if (!adj.isFlagged && !adj.isOpen) {
-                const safeCellsRevealed = await reveal(board, adj.row, adj.col, room, socketId, toUpdate, roomState);
+                const safeCellsRevealed = await reveal(board, adj.row, adj.col, room, socketId, toUpdate, roomState, move);
 
                 // A chord can uncover more than one mine; `reveal` has already
                 // ended the game and sent the whole board, so carrying on would
@@ -214,6 +229,8 @@ const chordCell = async (row, col, room, socketId, roomState) => {
             }
         }
     }
+
+    runLog.record(room, { ...move, actor: socketId, opened: toUpdate });
 
     // Nothing scored, nothing for the scoreboard to show: no reads, no emit.
     if (scoreIncrement > 0) {
@@ -237,6 +254,7 @@ const toggleFlag = async (row, col, room, socketId, roomState) => {
     if (board[row][col] === undefined || !board[row][col] || board[row][col].isOpen) return;
 
     board[row][col].isFlagged = !board[row][col].isFlagged;
+    runLog.record(room, { kind: 'flag', actor: socketId, row, col });
 
     const toUpdate = [{
         ...board[row][col],

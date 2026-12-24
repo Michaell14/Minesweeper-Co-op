@@ -25,6 +25,7 @@ export default function StatusBanner({ startPvpGame, emitConfetti, variant }: St
     const pvpOpponentName = useMinesweeperStore((state) => state.pvpOpponentName);
     const pvpOpponentAvatar = useMinesweeperStore((state) => state.pvpOpponentAvatar);
     const pvpWinner = useMinesweeperStore((state) => state.pvpWinner);
+    const pvpRated = useMinesweeperStore((state) => state.pvpRated);
 
     const isDesktop = variant === 'desktop';
     const opponentWithAvatar = (
@@ -32,9 +33,12 @@ export default function StatusBanner({ startPvpGame, emitConfetti, variant }: St
             <strong>{pvpOpponentName}</strong>
         </NameWithAvatar>
     );
-    const opponentLine = isDesktop
-        ? <p className="text-pixel-md mb-2">Opponent: {opponentWithAvatar}</p>
-        : <p className="text-pixel-md mb-2">vs {opponentWithAvatar}</p>;
+    const opponentLine = (
+        <>
+            <p className="text-pixel-md mb-2">{isDesktop ? 'Opponent:' : 'vs'} {opponentWithAvatar}</p>
+            {pvpRated && <p className="text-pixel-xs text-ink-muted mb-2">Ranked race</p>}
+        </>
+    );
 
     return (
         <div className="flex flex-col items-center justify-center">

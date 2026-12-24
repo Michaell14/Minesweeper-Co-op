@@ -49,6 +49,21 @@ export interface WinnerPayload {
     winnerName: string;
 }
 
+/** The skill numbers for a finished co-op run. `solvedThreeBV` is below `threeBV` on a loss. */
+export interface RunStats {
+    threeBV: number;
+    solvedThreeBV: number;
+    clicks: number;
+    durationMs: number;
+    canShare: boolean;
+}
+
+/** One player's rating after a ranked race, and how far it moved. */
+export interface RatingUpdate {
+    rating: number;
+    change: number;
+}
+
 /** Every payload that is just a room code. */
 interface RoomPayload {
     room: string;
@@ -105,6 +120,7 @@ export interface ClientToServerEvents {
     /** `playerId` is the co-player's SOCKET id — account ids never leave the server. */
     addRoomFriend: (payload: { room: string; playerId: string; token: number }) => void;
     resetGame: (payload: RoomPayload) => void;
+    shareReplay: (payload: RoomPayload) => void;
 
     startPvpGame: (payload: RoomPayload) => void;
     resetMyBoard: (payload: RoomPayload) => void;
@@ -124,6 +140,10 @@ export interface ClientToServerEvents {
      * reaches the server. See ARCHITECTURE.md §5.
      */
     startPracticeRace: (payload: { name: string }) => void;
+    /** Open a one-player room on a board and make its first move. The name is optional: guests play as "Guest". */
+    /** Join this room, or create it with this board. A Discord call derives the code. */
+    enterRoom: (payload: { room: string; name: string; numRows: number; numCols: number; numMines: number }) => void;
+    startSolo: (payload: { numRows: number; numCols: number; numMines: number; row: number; col: number; name?: string }) => void;
 
     // --- Daily challenge ---
     startDaily: (payload: { dailyAttemptToken: string }) => void;
@@ -158,6 +178,7 @@ export interface ServerToClientEvents {
     }) => void;
     joinRoomError: () => void;
     createRoomError: () => void;
+    soloError: () => void;
     roomDoesNotExistError: () => void;
 
     // --- Board and scores ---
@@ -173,6 +194,8 @@ export interface ServerToClientEvents {
     gameOver: (playerName: string) => void;
     coopLives: (payload: { room: string; relaxed: boolean; livesRemaining: number }) => void;
     resetEveryone: () => void;
+    runStats: (payload: RunStats) => void;
+    replaySaved: (payload: { room: string; id: string | null }) => void;
 
     // --- Presence and fun ---
     receiveConfetti: () => void;
@@ -249,12 +272,14 @@ export interface ServerToClientEvents {
     // --- PVP ---
     pvpRoomFull: () => void;
     pvpRoomReady: (payload: {
+        /** A quick match between two signed-in players: its first race moves their ratings. */
+        rated?: boolean;
         opponentName?: string;
         /** Opponent's avatar id, null for anonymous. Optional across deploy skew. */
         opponentAvatar?: string | null;
         isHost?: boolean;
     }) => void;
-    pvpGameStarted: (payload: { totalSafeCells?: number }) => void;
+    pvpGameStarted: (payload: { totalSafeCells?: number; rated?: boolean }) => void;
     /** Both players get the SAME board (ARCHITECTURE.md §5); `playerIndex` says which side. */
     pvpBoardUpdate: (payload: {
         board: Cell[][];
@@ -281,6 +306,8 @@ export interface ServerToClientEvents {
     pvpOpponentLeftBeforeStart: () => void;
     pvpHostTransferred: () => void;
     pvpRematchStarted: (payload: { totalSafeCells: number; isHost: boolean }) => void;
+    /** Sent to the account, after a rated race settles. */
+    ratingUpdate: (payload: RatingUpdate) => void;
 
     // --- Matchmaking ---
     /**

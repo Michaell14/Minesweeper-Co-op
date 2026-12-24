@@ -6,12 +6,14 @@ import { useSession } from 'next-auth/react';
 import { Avatar, GearIcon, StarIcon, UserIcon, UserSignedInIcon, pointerClass } from '@/components/ds';
 import { DIALOGS, openDialog } from '@/lib/dialogs';
 import { hasUnseenEntries, markChangelogSeen } from '@/lib/changelog';
+import { useInDiscord } from '@/lib/discord';
 import { useAccountProfile } from '@/hooks/useAccountProfile';
 
 /** The destinations, in the order they read. */
 const LINKS: [href: string, label: string][] = [
     ['/', 'Play'],
     ['/daily', 'Daily'],
+    ['/rankings', 'Rankings'],
     ['/drills', 'Drills'],
     ['/how-to-play', 'How to play'],
 ];
@@ -25,6 +27,7 @@ const ICON_SIZE = 24;
  */
 export default function SiteNav() {
     const pathname = usePathname();
+    const inDiscord = useInDiscord();
     const { status } = useSession();
     const { profile } = useAccountProfile();
     const avatarId = profile?.avatar ?? null;
@@ -50,6 +53,9 @@ export default function SiteNav() {
         window.addEventListener('storage', refresh);
         return () => window.removeEventListener('storage', refresh);
     }, [pathname]);
+
+    // In a Discord call there is one game and no sign-in: its frame blocks both redirects and new tabs.
+    if (inDiscord) return null;
 
     return (
         <header className="border-b-pixel border-edge bg-surface-panel">

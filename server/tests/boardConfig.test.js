@@ -15,6 +15,7 @@ const {
     DEFAULT_PRESET,
     DAILY_PRESET,
     ALL_PRESETS,
+    CLASSIC_BOARDS,
     BOARD_LIMITS,
     maxMinesFor,
     mineCountFor,
@@ -35,6 +36,20 @@ describe('mineCountFor: the pre-split presets survive on the diagonal', () => {
 
     test('the default board is still 16x16 with 40 mines', () => {
         expect(DEFAULT_PRESET).toEqual({ rows: 16, cols: 16, mines: 40 });
+    });
+});
+
+describe('CLASSIC_BOARDS', () => {
+    test('are the three standard boards, mine for mine', () => {
+        expect(CLASSIC_BOARDS.map(({ id, rows, cols, mines }) => [id, rows, cols, mines])).toEqual([
+            ['beginner', 9, 9, 10],
+            ['intermediate', 16, 16, 40],
+            ['expert', 16, 30, 99],
+        ]);
+    });
+
+    test('are all playable', () => {
+        for (const b of CLASSIC_BOARDS) expect(isValidBoardConfig(b.rows, b.cols, b.mines)).toBe(true);
     });
 });
 
@@ -113,7 +128,7 @@ describe('mineCountFor: the full grid', () => {
 });
 
 describe('mineCountFor: custom dimensions', () => {
-    const { MIN_ROWS, MAX_ROWS, MIN_COLS, MAX_COLS, MIN_MINES } = BOARD_LIMITS;
+    const { MIN_ROWS, MAX_ROWS, MIN_COLS, MAX_COLS, MIN_MINES, MAX_CELLS } = BOARD_LIMITS;
 
     test('stays valid across the whole custom range', () => {
         // The density supplies the mine count, so every in-range size must derive a playable board.
@@ -121,7 +136,7 @@ describe('mineCountFor: custom dimensions', () => {
             for (let cols = MIN_COLS; cols <= MAX_COLS; cols++) {
                 for (const level of DIFFICULTY_LEVELS) {
                     const mines = mineCountFor(rows, cols, level.title);
-                    expect(isValidBoardConfig(rows, cols, mines)).toBe(true);
+                    expect(isValidBoardConfig(rows, cols, mines)).toBe(rows * cols <= MAX_CELLS);
                 }
             }
         }

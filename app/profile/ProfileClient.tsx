@@ -15,6 +15,7 @@ import AccountPanel from './AccountPanel';
 import AchievementsPanel from './AchievementsPanel';
 import DailyHistoryPanel from './DailyHistoryPanel';
 import FriendsPanel from './FriendsPanel';
+import VisibilityToggle from '@/components/VisibilityToggle';
 
 /**
  * The private dashboard over what the SERVER recorded; the page cannot add a
@@ -166,6 +167,11 @@ export default function ProfileClient() {
                             </p>
                         </Panel>
                     </section>
+
+                    <Panel title="Rankings" className="mb-8">
+                        <VisibilityToggle />
+                        <p className="text-pixel-xs mt-4 mb-0"><Link href="/rankings" className="underline">See the rankings</Link></p>
+                    </Panel>
 
                     {/* Fetches its own graph, so a friends outage does not look like a broken profile. */}
                     <FriendsPanel />

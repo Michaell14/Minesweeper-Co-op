@@ -55,6 +55,7 @@ const actions = {
     findMatch: vi.fn(),
     cancelMatch: vi.fn(),
     startPracticeRace: vi.fn(),
+    startSolo: vi.fn(),
 };
 
 const renderLanding = () => render(<Landing {...actions} />);

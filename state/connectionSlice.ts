@@ -10,7 +10,7 @@ import type { MinesweeperState } from './store';
 export type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'unreachable';
 
 /** Which fire-and-forget room request is awaiting the server's answer. */
-export type JoinPending = 'create' | 'join' | null;
+export type JoinPending = 'create' | 'join' | 'solo' | null;
 
 export interface ConnectionSlice {
     connectionStatus: ConnectionStatus;

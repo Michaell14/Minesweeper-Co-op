@@ -1,5 +1,6 @@
 import React from 'react';
 import { CoffeeIcon } from '@/components/ds';
+import { useInDiscord } from '@/lib/discord';
 import { SUPPORT_URL } from '@/lib/site';
 
 export interface SupportLinkProps {
@@ -14,6 +15,8 @@ export interface SupportLinkProps {
  * placement: the wording and the destination stay the same wherever it shows.
  */
 export default function SupportLink({ className = 'text-pixel-sm', iconSize = 20 }: SupportLinkProps) {
+    // Discord's frame opens no new tabs.
+    if (useInDiscord()) return null;
     return (
         <a
             href={SUPPORT_URL}

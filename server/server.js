@@ -8,6 +8,7 @@ const { registerSettingsRoutes } = require('./controllers/settingsController');
 const { registerThemesRoutes } = require('./controllers/themesController');
 const { registerFriendsRoutes } = require('./controllers/friendsController');
 const { registerStatsRoutes } = require('./controllers/statsController');
+const { registerRankingsRoutes } = require('./controllers/rankingsController');
 const presence = require('./utils/presence');
 const { register: registerSocketRoutes } = require('./routes');
 const { PORT } = require('./config');
@@ -20,6 +21,7 @@ registerSettingsRoutes(app);
 registerThemesRoutes(app);
 registerFriendsRoutes(app);
 registerStatsRoutes(app);
+registerRankingsRoutes(app);
 
 /**
  * Who this socket belongs to, resolved once at connect. `null` is an anonymous

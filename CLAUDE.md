@@ -68,6 +68,12 @@ Backend deps install separately: `npm --prefix server install`.
 | Practice race (the target time, not a bot) | `lib/practice.ts`, `components/game/PracticeProgress.tsx`; server side is just a co-op room of one |
 | Which PVP board a socket owns | `server/domain/pvpPlayer.js` — `pvpIndexOf`; **never** default a missing index to 0 |
 | PVP disconnect grace period | `server/utils/pvpForfeit.js` — a reload must not forfeit |
+| Solo play from the front page | `components/landing/QuickPlay.tsx` (a PICTURE of a board, never a second `role=grid`), `lib/soloBoard.ts`; server `server/controllers/soloController.js` — a sudden-death co-op room of one, so a shared link makes it co-op |
+| Press-and-hold to flag | `lib/longPress.ts`, wired once on the grid in `components/game/Board.tsx`, not per cell |
+| 3BV, clicks and replays | `server/utils/runLog.js` (the IN-MEMORY move log per co-op room, no Redis ops; a restart loses it and that game has no numbers), `server/domain/runMetrics.js` (pure), `server/utils/runRecorder.js` (what a finished run emits and saves), `server/data/replaysRepo.js`; client `state/runSlice.ts`, `components/game/RunStatsPanel.tsx`, `lib/replay.ts` (pure playback), `components/replay/ReplayPlayer.tsx`, `/replay/[id]` |
+| Rankings and public profiles | `server/data/clearsRepo.js`, `server/controllers/rankingsController.js`; client `lib/rankingsApi.ts`, `app/rankings/`, `app/player/[id]/`, `components/VisibilityToggle.tsx`. OPT-IN: every public query filters on `users.is_public`, and the wire carries `public_id`, never the account id |
+| Ranked 1v1 | `server/domain/rating.js` (pure Elo), `server/utils/ratedRace.js` (which race counts), `server/data/ratingsRepo.js`; only a quick match between two signed-in players, first race only |
+| Discord Activity | `lib/discord.ts` (detection, room code, SDK handshake), `components/discord/DiscordLobby.tsx`, the `/server` prefix in `lib/serverUrl.ts` + `lib/initSocket.ts`; server `enter` in `server/routes/room.js`. Setup steps: ARCHITECTURE.md §6 |
 | Daily challenge (cell actions, seeded board) | `server/game/daily.js` |
 | Daily lifecycle (start/submit/leaderboard) | `server/controllers/dailyController.js` |
 | Rejoin-after-reload | `server/controllers/sessionController.js`; `SESSION_RESUME` in `hooks/useGameEvents.ts` |

@@ -1,6 +1,7 @@
 const { resetPlayerScores, updatePlayerStatsInRoom } = require('./playerUtils');
 const { io } = require('./initializeClient');
 const { recordForSockets } = require('./statsRecorder');
+const { finishRun } = require('./runRecorder');
 const roomRepo = require('../data/roomRepo');
 const { stoppedAt } = require('../domain/clock');
 const { createEmptyBoard, projectBoard } = require('../domain/board');
@@ -71,6 +72,7 @@ const checkWin = async (roomState, board, room) => {
         } catch (error) {
             console.error('Stats write dropped:', error.message);
         }
+        finishRun(room, { board, won: true, endedAt });
         return true;
     }
     return false;

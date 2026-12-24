@@ -12,6 +12,7 @@
 const CLIENT_EVENTS = Object.freeze({
     CREATE_ROOM: 'createRoom',
     JOIN_ROOM: 'joinRoom',
+    ENTER_ROOM: 'enterRoom',
     OPEN_CELL: 'openCell',
     CHORD_CELL: 'chordCell',
     TOGGLE_FLAG: 'toggleFlag',
@@ -23,6 +24,7 @@ const CLIENT_EVENTS = Object.freeze({
     ADD_ROOM_FRIEND: 'addRoomFriend',
     CELL_HOVER: 'cellHover',
     RESET_GAME: 'resetGame',
+    SHARE_REPLAY: 'shareReplay',
     START_PVP_GAME: 'startPvpGame',
     RESET_MY_BOARD: 'resetMyBoard',
     PVP_REMATCH: 'pvpRematch',
@@ -32,6 +34,7 @@ const CLIENT_EVENTS = Object.freeze({
     FIND_MATCH: 'findMatch',
     CANCEL_MATCH: 'cancelMatch',
     START_PRACTICE_RACE: 'startPracticeRace',
+    START_SOLO: 'startSolo',
 
     // Daily challenge: NOT room-scoped, addressed by date + attempt token (server/data/keys.js).
     START_DAILY: 'startDaily',
@@ -48,6 +51,7 @@ const SERVER_EVENTS = Object.freeze({
     JOIN_ROOM_SUCCESS: 'joinRoomSuccess',
     JOIN_ROOM_ERROR: 'joinRoomError',
     CREATE_ROOM_ERROR: 'createRoomError',
+    SOLO_ERROR: 'soloError',
     ROOM_DOES_NOT_EXIST_ERROR: 'roomDoesNotExistError',
 
     // Board and scores
@@ -60,6 +64,8 @@ const SERVER_EVENTS = Object.freeze({
     GAME_OVER: 'gameOver',
     COOP_LIVES: 'coopLives',
     RESET_EVERYONE: 'resetEveryone',
+    RUN_STATS: 'runStats',
+    REPLAY_SAVED: 'replaySaved',
 
     // Presence and fun
     RECEIVE_CONFETTI: 'receiveConfetti',
@@ -94,6 +100,7 @@ const SERVER_EVENTS = Object.freeze({
     PVP_OPPONENT_LEFT_BEFORE_START: 'pvpOpponentLeftBeforeStart',
     PVP_HOST_TRANSFERRED: 'pvpHostTransferred',
     PVP_REMATCH_STARTED: 'pvpRematchStarted',
+    RATING_UPDATE: 'ratingUpdate',
 
     // Matchmaking. A found match arrives as an ordinary joinRoomSuccess + pvpRoomReady.
     MATCH_SEARCHING: 'matchSearching',

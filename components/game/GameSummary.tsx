@@ -4,6 +4,7 @@ import ScoreTable from '@/components/game/ScoreTable';
 import { useGameStats } from '@/hooks/useGameStats';
 import { elapsedSeconds, formatClock } from '@/lib/gameClock';
 import BestTimeNote from '@/components/game/BestTimeNote';
+import RunStatsPanel from '@/components/game/RunStatsPanel';
 import AddFriendsFromGame from '@/components/game/AddFriendsFromGame';
 import SupportLink from '@/components/SupportLink';
 
@@ -24,6 +25,7 @@ export interface GameSummaryProps {
      * already knows the outcome, rather than re-derived from state here.
      */
     won?: boolean;
+    shareReplay?: () => void;
 }
 
 /**
@@ -31,7 +33,7 @@ export interface GameSummaryProps {
  * ends on the scoreboard; PVP is a race, where the only number that settles
  * anything is how far each player got.
  */
-export default function GameSummary({ addRoomFriend, won = false }: GameSummaryProps) {
+export default function GameSummary({ addRoomFriend, won = false, shareReplay }: GameSummaryProps) {
     const relaxed = useMinesweeperStore((state) => state.relaxed);
     const lives = useMinesweeperStore((state) => state.livesRemaining);
     const mode = useMinesweeperStore((state) => state.mode);
@@ -39,6 +41,7 @@ export default function GameSummary({ addRoomFriend, won = false }: GameSummaryP
     const endedAt = useMinesweeperStore((state) => state.endedAt);
     const playerStatsInRoom = useMinesweeperStore((state) => state.playerStatsInRoom);
     const pvpOpponentName = useMinesweeperStore((state) => state.pvpOpponentName);
+    const ratingUpdate = useMinesweeperStore((state) => state.ratingUpdate);
 
     const { ownProgress, safeCells, ownProgressPercent, opponentProgressPercent } = useGameStats();
 
@@ -50,7 +53,7 @@ export default function GameSummary({ addRoomFriend, won = false }: GameSummaryP
     return (
         <div className="flex flex-col gap-4">
             {!isPvp && relaxed && <p className="text-pixel-xs text-center m-0">Standard co-op · {lives} / 3 lives remaining</p>}
-            <dl className="flex justify-center gap-8 m-0">
+            <dl className="flex flex-wrap justify-center gap-x-4 gap-y-2 sm:gap-x-8 m-0">
                 {duration && <Stat label="Time" value={duration} />}
                 {isPvp ? (
                     <>
@@ -65,7 +68,15 @@ export default function GameSummary({ addRoomFriend, won = false }: GameSummaryP
                 )}
             </dl>
 
+            {isPvp && ratingUpdate && (
+                <p className="text-pixel-sm text-center m-0" role="status">
+                    Rating {ratingUpdate.rating} ({ratingUpdate.change >= 0 ? '+' : ''}{ratingUpdate.change})
+                </p>
+            )}
+
             <BestTimeNote />
+
+            {!isPvp && <RunStatsPanel shareReplay={shareReplay} />}
 
             {!isPvp && playerStatsInRoom.length > 0 && (
                 <div className="overflow-x-auto">

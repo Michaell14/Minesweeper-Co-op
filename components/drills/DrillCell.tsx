@@ -1,4 +1,5 @@
 import React from 'react';
+import { LONG_PRESS_MS } from '@/lib/longPress';
 import styles from '@/components/game/board.module.css';
 import drills from './drills.module.css';
 import { pointerClass } from '@/components/ds/pointer';
@@ -7,7 +8,6 @@ import { useMinesweeperStore } from '@/app/store';
 import { playSound } from '@/lib/sound';
 import { drillCellLabel, type DrillCellState } from './drillLabel';
 
-const LONG_PRESS_MS = 400;
 
 export interface DrillCellProps {
     state: DrillCellState;

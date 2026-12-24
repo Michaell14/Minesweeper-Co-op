@@ -9,7 +9,7 @@ export interface BoardProperties {
     rules: 'standard' | 'sudden_death' | 'race' | 'daily';
 }
 
-export type PlayAction = 'create' | 'join' | 'quick_match' | 'practice' | 'daily';
+export type PlayAction = 'solo' | 'create' | 'join' | 'quick_match' | 'practice' | 'daily' | 'discord';
 type PlayOutcome = 'entered' | 'resumed' | 'cancelled' | 'practice' | 'error' | 'already_played';
 
 export function boardProperties(state: {
@@ -48,6 +48,8 @@ export const sanitizeAnalyticsEvent: BeforeSend = (event) => {
     try {
         const url = new URL(event.url);
         if (url.pathname.startsWith('/api/')) return null;
+        // Page counts need the route, not whose profile or game it was.
+        url.pathname = url.pathname.replace(/^\/(player|replay)\/.+/, '/$1');
         url.search = '';
         url.hash = '';
         return { ...event, url: url.toString() };

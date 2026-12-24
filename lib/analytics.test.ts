@@ -18,6 +18,8 @@ test('removes invite codes, callback URLs and fragments from both event types', 
             .toEqual({ type, url: 'https://www.minesweepercoop.com/' });
     }
     expect(sanitizeAnalyticsEvent({ type: 'pageview', url: 'https://www.minesweepercoop.com/api/auth/signin?code=secret' })).toBeNull();
+    expect(sanitizeAnalyticsEvent({ type: 'pageview', url: 'https://www.minesweepercoop.com/player/abc123' }))
+        .toEqual({ type: 'pageview', url: 'https://www.minesweepercoop.com/player' });
     expect(sanitizeAnalyticsEvent({ type: 'event', url: 'broken' })).toBeNull();
 });
 

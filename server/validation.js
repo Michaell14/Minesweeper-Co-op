@@ -183,7 +183,11 @@ const isValidBestImport = (bests) =>
             Number.isFinite(best.achievedAt),
     );
 
+/** A replay or public profile id, as domain/publicId.js mints them. */
+const isValidPublicId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{12}$/.test(id);
+
 module.exports = {
+    isValidPublicId,
     isValidRoomCode,
     isValidPlayerName,
     normalizePlayerName,

@@ -1,10 +1,11 @@
-import React, { useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useMinesweeperStore } from '@/app/store';
 import Cell from '@/components/game/Cell';
 import CursorLayer from '@/components/game/CursorLayer';
 import PingLayer from '@/components/game/PingLayer';
 import KeyboardCursor from '@/components/game/KeyboardCursor';
 import DeductionLayer from '@/components/game/DeductionLayer';
+import { LONG_PRESS_MS, LONG_PRESS_SLOP_PX } from '@/lib/longPress';
 import styles from '@/components/game/board.module.css';
 
 export interface BoardProps {
@@ -117,9 +118,68 @@ export default function Board({ toggleFlag, openCell, chordCell, emitCellHover, 
         if (Number.isInteger(row) && Number.isInteger(col)) pingCell?.(row, col);
     };
 
+    /*
+     * Press and hold does the OTHER action: a flag in click mode, an open in
+     * flag mode. Once on the grid rather than per cell, for the same reason as
+     * the ping. Touch only; a mouse has a second button.
+     */
+    const lastPointerWasTouch = useRef(false);
+    const hold = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+    /** The hold already acted, so the click that follows lifting the finger must not. */
+    const holdActed = useRef(false);
+
+    const cancelHold = () => {
+        if (hold.current) clearTimeout(hold.current.timer);
+        hold.current = null;
+    };
+    useEffect(() => cancelHold, []);
+
+    const startHold = (event: React.PointerEvent) => {
+        cancelHold();
+        holdActed.current = false;
+        lastPointerWasTouch.current = event.pointerType === 'touch';
+        if (!lastPointerWasTouch.current || !event.isPrimary) return;
+        const target = (event.target as Element).closest('[role="gridcell"]') as HTMLElement | null;
+        if (!target || useMinesweeperStore.getState().pingArmed) return;
+        const row = Number(target.dataset.row);
+        const col = Number(target.dataset.col);
+        hold.current = {
+            x: event.clientX,
+            y: event.clientY,
+            timer: setTimeout(() => {
+                hold.current = null;
+                const state = useMinesweeperStore.getState();
+                const cell = state.board[row]?.[col];
+                if (!cell || cell.isOpen || (state.mode === 'pvp' && !state.pvpStarted)) return;
+                holdActed.current = true;
+                if (state.isChecked || cell.isFlagged) toggleFlag(row, col);
+                else openCell(row, col);
+                navigator.vibrate?.(15);
+            }, LONG_PRESS_MS),
+        };
+    };
+
+    const moveHold = (event: React.PointerEvent) => {
+        const start = hold.current;
+        if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > LONG_PRESS_SLOP_PX) cancelHold();
+    };
+
+    /* Android raises `contextmenu` for a long touch, which the cell reads as a right click. */
+    const swallowTouchMenu = (event: React.MouseEvent) => {
+        if (!lastPointerWasTouch.current) return;
+        event.preventDefault();
+        event.stopPropagation();
+    };
+
     /* The rest of the gesture, swallowed so nothing downstream sees half of it. */
     const swallowIfPinging = (event: React.MouseEvent) => {
         if (event.type === 'mouseup') pointerFocus.current = false;
+        if (holdActed.current) {
+            if (event.type === 'click') holdActed.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+        }
         if (!pingGesture.current) return;
         // The click is the last of the three; the gesture ends with it.
         if (event.type === 'click') pingGesture.current = false;
@@ -133,6 +193,8 @@ export default function Board({ toggleFlag, openCell, chordCell, emitCellHover, 
             className={styles.gameBoard}
             /* Picks the cell-size CEILING; the stylesheet's fit clamp still rules. */
             data-cell-size={cellSize}
+            /* Too wide to shrink onto a phone: it keeps tappable cells and pans instead. */
+            data-wide={cols > 16 || undefined}
             /* Only this component knows the shape. BOTH axes: the fit clamp takes
                the smaller answer, so a tall board on a short window shrinks. */
             style={{
@@ -147,9 +209,11 @@ export default function Board({ toggleFlag, openCell, chordCell, emitCellHover, 
             onMouseDownCapture={onPointerCapture}
             onMouseUpCapture={swallowIfPinging}
             onClickCapture={swallowIfPinging}
-            onPointerDownCapture={() => { pointerFocus.current = true; }}
-            onPointerUpCapture={() => { pointerFocus.current = false; }}
-            onPointerCancelCapture={() => { pointerFocus.current = false; }}
+            onContextMenuCapture={swallowTouchMenu}
+            onPointerDownCapture={(e) => { pointerFocus.current = true; startHold(e); }}
+            onPointerMoveCapture={moveHold}
+            onPointerUpCapture={() => { pointerFocus.current = false; cancelHold(); }}
+            onPointerCancelCapture={() => { pointerFocus.current = false; cancelHold(); }}
             onFocus={onBoardFocus}
             onBlur={() => { pointerFocus.current = false; }}
             role="grid"

@@ -15,6 +15,7 @@ import { createAchievementsSlice, type AchievementsSlice } from './achievementsS
 import { createFriendsSlice, type FriendsSlice } from './friendsSlice';
 import { createBestsSlice, type BestsSlice } from './bestsSlice';
 import { createConnectionSlice, type ConnectionSlice } from './connectionSlice';
+import { createRunSlice, type RunSlice } from './runSlice';
 
 export type MinesweeperState =
     GameSlice &
@@ -27,7 +28,8 @@ export type MinesweeperState =
     AchievementsSlice &
     FriendsSlice &
     BestsSlice &
-    ConnectionSlice;
+    ConnectionSlice &
+    RunSlice;
 
 export const useMinesweeperStore = create<MinesweeperState>()((...a) => ({
     ...createGameSlice(...a),
@@ -41,4 +43,5 @@ export const useMinesweeperStore = create<MinesweeperState>()((...a) => ({
     ...createFriendsSlice(...a),
     ...createBestsSlice(...a),
     ...createConnectionSlice(...a),
+    ...createRunSlice(...a),
 }));

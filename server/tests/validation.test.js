@@ -71,16 +71,18 @@ describe('isValidBoardConfig', () => {
     );
 
     test('accepts the boundary dimensions', () => {
-        const { MIN_ROWS, MAX_ROWS, MIN_COLS, MAX_COLS, MIN_MINES } = BOARD_LIMITS;
+        const { MIN_ROWS, MAX_ROWS, MIN_COLS, MAX_COLS, MIN_MINES, MAX_CELLS } = BOARD_LIMITS;
         expect(isValidBoardConfig(MIN_ROWS, MIN_COLS, MIN_MINES)).toBe(true);
-        expect(isValidBoardConfig(MAX_ROWS, MAX_COLS, (MAX_ROWS * MAX_COLS) / 2 - 1)).toBe(true);
+        expect(isValidBoardConfig(MAX_ROWS, MAX_CELLS / MAX_ROWS, MAX_CELLS / 2 - 1)).toBe(true);
+        expect(isValidBoardConfig(16, MAX_COLS, 99)).toBe(true);
     });
 
     test.each([
         ['too few rows', 7, 16, 40],
         ['too many rows', 33, 16, 40],
         ['too few cols', 16, 7, 40],
-        ['too many cols', 16, 17, 40],
+        ['too many cols', 16, 31, 40],
+        ['too many cells in all', 32, 30, 99],
         ['zero mines', 16, 16, 0],
         ['negative mines', 16, 16, -1],
         ['mines exactly half the board', 16, 16, 128],
