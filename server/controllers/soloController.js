@@ -7,7 +7,7 @@ const { createRoom } = require('../utils/gameUtils');
 const { addPlayerToRoom } = require('../utils/playerUtils');
 const { displayNameFor } = require('../utils/playerIdentity');
 const { mintRoomCode } = require('../utils/roomCodes');
-const { isValidPlayerName, isValidBoardConfig, isValidCoordinate } = require('../validation');
+const { isValidPlayerName, isValidSoloStart } = require('../validation');
 const playerRepo = require('../data/playerRepo');
 const roomRepo = require('../data/roomRepo');
 const { openCell } = require('../game');
@@ -24,9 +24,7 @@ const startSolo = async ({ socket, numRows, numCols, numMines, row, col, name })
         const displayName = displayNameFor(socket, name) || GUEST_NAME;
         const refused =
             !isValidPlayerName(displayName) ||
-            !Number.isInteger(numRows) || !Number.isInteger(numCols) || !Number.isInteger(numMines) ||
-            !isValidBoardConfig(numRows, numCols, numMines) ||
-            !isValidCoordinate(row, col) || row >= numRows || col >= numCols ||
+            !isValidSoloStart({ numRows, numCols, numMines, row, col }) ||
             // Already in a room: this would strand them in two.
             (await playerRepo.exists(socket.id));
         if (refused) {

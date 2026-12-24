@@ -104,6 +104,13 @@ const isCoordinateOnBoard = (roomState, row, col) => {
     return row >= 0 && row < numRows && col >= 0 && col < numCols;
 };
 
+/** A solo start: a legal board and a first cell on it. */
+const isValidSoloStart = ({ numRows, numCols, numMines, row, col }) =>
+    [numRows, numCols, numMines].every(Number.isInteger) &&
+    isValidBoardConfig(numRows, numCols, numMines) &&
+    isValidCoordinate(row, col) &&
+    isCoordinateOnBoard({ numRows, numCols }, row, col);
+
 /** Whether a socket id is in a room hash's players list. Tolerates a missing or malformed field. */
 const isPlayerInRoom = (roomState, socketId) => {
     if (!roomState) return false;
@@ -201,6 +208,7 @@ module.exports = {
     isValidCoordinate,
     isValidHoverCoordinate,
     isCoordinateOnBoard,
+    isValidSoloStart,
     isPlayerInRoom,
     isValidDailyToken,
     isValidSessionId,
