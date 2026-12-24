@@ -29,11 +29,17 @@ const create = async (meta, data) => {
     return insert(query, meta, data);
 };
 
-/** A shared link must survive its owner beating the time it shows. */
-const markShared = (id) => query('UPDATE replays SET shared = true WHERE id = $1', [id]);
+/** A shared link must survive its owner beating the time it shows. False when the replay is already gone. */
+const markShared = async (id) =>
+    (await query('UPDATE replays SET shared = true WHERE id = $1', [id])).rowCount > 0;
 
+/** A replay nobody shared was saved for the rankings, so it is only as public as its owner. */
 const get = async (id) => {
-    const { rows } = await query('SELECT * FROM replays WHERE id = $1', [id]);
+    const { rows } = await query(
+        `SELECT * FROM replays r WHERE r.id = $1
+         AND (r.shared OR EXISTS (SELECT 1 FROM users u WHERE u.id = r.user_id AND u.is_public))`,
+        [id],
+    );
     const row = rows[0];
     if (!row) return null;
     return {

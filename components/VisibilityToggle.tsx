@@ -12,24 +12,38 @@ export default function VisibilityToggle({ onChange }: { onChange?: () => void }
     const { status } = useSession();
     const [visibility, setVisibility] = React.useState<Visibility | null>(null);
     const [failed, setFailed] = React.useState(false);
+    /** What the server last confirmed; the switch itself moves at once. */
+    const confirmed = React.useRef<Visibility | null>(null);
+    const latest = React.useRef(0);
+    const queue = React.useRef(Promise.resolve());
 
     React.useEffect(() => {
         if (status !== 'authenticated') return;
         let cancelled = false;
-        void fetchVisibility().then((answer) => { if (!cancelled) setVisibility(answer); });
+        void fetchVisibility().then((answer) => {
+            if (cancelled) return;
+            confirmed.current = answer;
+            setVisibility(answer);
+        });
         return () => { cancelled = true; };
     }, [status]);
 
     if (status !== 'authenticated' || !visibility) return null;
 
-    const save = async (isPublic: boolean) => {
-        const before = visibility;
+    /** One save at a time, in click order: an old "on" landing after "off" would undo it. */
+    const save = (isPublic: boolean) => {
+        const click = ++latest.current;
         setFailed(false);
-        setVisibility({ ...before, isPublic });
-        const answer = await saveVisibility(isPublic);
-        setVisibility(answer ?? before);
-        setFailed(!answer);
-        if (answer) onChange?.();
+        setVisibility({ ...visibility, isPublic });
+        queue.current = queue.current.then(async () => {
+            if (click !== latest.current) return;
+            const answer = await saveVisibility(isPublic);
+            if (answer) confirmed.current = answer;
+            if (click !== latest.current) return;
+            setVisibility(confirmed.current);
+            setFailed(!answer);
+            if (answer) onChange?.();
+        });
     };
 
     return (
@@ -48,7 +62,7 @@ export default function VisibilityToggle({ onChange }: { onChange?: () => void }
                 )}
                 {failed && <p role="alert" className="text-pixel-xs m-0 mt-1">Couldn&apos;t save that. Try again.</p>}
             </div>
-            <Switch checked={visibility.isPublic} onChange={(next) => void save(next)} aria-label={LABEL} />
+            <Switch checked={visibility.isPublic} onChange={save} aria-label={LABEL} />
         </div>
     );
 }

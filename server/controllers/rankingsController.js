@@ -14,12 +14,19 @@ const { CLASSIC_BOARDS } = require('../../shared/boardConfig');
 /** Rankings are the same for everyone, so a busy page costs one query per table per half minute. */
 const CACHE_MS = 30_000;
 const cache = new Map();
+/** Moves on every clear, so a read already under way cannot put back what the clear removed. */
+let generation = 0;
+const clearCache = () => {
+    generation++;
+    cache.clear();
+};
 
 const cached = async (key, load) => {
     const hit = cache.get(key);
     if (hit && hit.expiresAt > Date.now()) return hit.value;
+    const startedIn = generation;
     const value = await load();
-    cache.set(key, { value, expiresAt: Date.now() + CACHE_MS });
+    if (startedIn === generation) cache.set(key, { value, expiresAt: Date.now() + CACHE_MS });
     return value;
 };
 
@@ -94,9 +101,9 @@ const registerRankingsRoutes = (app) => {
         const visibility = await userRepo.setVisibility(req.user.id, isPublic);
         if (!visibility) return notFound(res);
         // Going private takes effect now, not when the cache expires.
-        cache.clear();
+        clearCache();
         res.json(visibility);
     }));
 };
 
-module.exports = { registerRankingsRoutes, clearRankingsCache: () => cache.clear() };
+module.exports = { registerRankingsRoutes, clearRankingsCache: clearCache };

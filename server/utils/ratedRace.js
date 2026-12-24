@@ -38,15 +38,16 @@ const applyResult = async (winnerId, loserId) => {
 };
 
 /**
- * Settles the race for the winner's slot (0 or 1), once. Never throws. Callers
- * hold the race's lock, so Postgres is not waited for.
+ * Settles the race for the winner's slot (0 or 1), once. Never throws. A
+ * winning move calls this under its lock, so Postgres is not waited for.
  */
 const settleRated = async (room, winnerSlot) => {
     try {
         if (!isDbEnabled() || (winnerSlot !== 0 && winnerSlot !== 1)) return;
         const { ratedPlayer1, ratedPlayer2 } = await roomRepo.getFields(room, ['ratedPlayer1', 'ratedPlayer2']);
         if (!ratedPlayer1 || !ratedPlayer2) return;
-        await roomRepo.setFields(room, { ratedPlayer1: '', ratedPlayer2: '' });
+        // A forfeit and a winning move share no lock; the delete decides which one rates the race.
+        if (!(await roomRepo.claimFields(room, ['ratedPlayer1', 'ratedPlayer2']))) return;
 
         const [winnerId, loserId] = winnerSlot === 0 ? [ratedPlayer1, ratedPlayer2] : [ratedPlayer2, ratedPlayer1];
         applyResult(winnerId, loserId).catch((error) => console.error('Rating dropped:', error.message));

@@ -44,7 +44,7 @@ const create = async ({ socket, payload, onTaken }) => {
             }
 
             await addPlayerToRoom(room, socket.id, displayName, socket.handshake.auth?.sessionId, socket.data?.user?.avatar);
-            socket.emit(SERVER_EVENTS.JOIN_ROOM_SUCCESS, { room, mode, isHost: mode === 'pvp',
+            socket.emit(SERVER_EVENTS.JOIN_ROOM_SUCCESS, { room, mode, isHost: mode === 'pvp', numRows, numCols, numMines,
                 ...(relaxed === true && { relaxed: true, livesRemaining: 3 }),
             });
             return false;

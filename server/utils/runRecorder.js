@@ -65,10 +65,15 @@ const shareRun = async (room, { user, name }) => {
     if (!run || !isDbEnabled()) return null;
     const create = () => replaysRepo.create(
         { userId: user?.id ?? null, playerName: name, ...run.result }, runLog.replayDataOf(run));
-    // Twice, because the first answer may be a ranking attempt that kept nothing.
-    const id = (await saveOnce(run, create)) ?? (await saveOnce(run, create));
-    await replaysRepo.markShared(id);
-    return id;
+    // Twice, because the first answer may be a ranking attempt that kept nothing,
+    // or a ranked replay since deleted by a faster time.
+    for (let attempt = 0; attempt < 2; attempt++) {
+        const saving = saveOnce(run, create);
+        const id = await saving;
+        if (id && (await replaysRepo.markShared(id))) return id;
+        if (run.saved === saving) run.saved = null;
+    }
+    return null;
 };
 
 module.exports = { finishRun, shareRun };

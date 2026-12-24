@@ -9,6 +9,7 @@ const { displayNameFor } = require('../utils/playerIdentity');
 const { mintRoomCode } = require('../utils/roomCodes');
 const { isValidPlayerName, isValidBoardConfig, isValidCoordinate } = require('../validation');
 const playerRepo = require('../data/playerRepo');
+const roomRepo = require('../data/roomRepo');
 const { openCell } = require('../game');
 const { SERVER_EVENTS } = require('../../shared/events');
 
@@ -38,7 +39,6 @@ const startSolo = async ({ socket, numRows, numCols, numMines, row, col, name })
         socket.join(room);
         await addPlayerToRoom(room, socket.id, displayName, socket.handshake.auth?.sessionId, socket.data?.user?.avatar);
         socket.emit(SERVER_EVENTS.JOIN_ROOM_SUCCESS, { room, mode: 'co-op', numRows, numCols, numMines });
-        await openCell(row, col, room, socket.id, 'co-op');
     } catch (error) {
         console.error('Error in startSolo:', error);
         // A leftover player record reads as "in a room" and blocks any retry.
@@ -47,8 +47,18 @@ const startSolo = async ({ socket, numRows, numCols, numMines, row, col, name })
             await playerRepo.remove(socket.id).catch(() => {});
         }
         socket.emit(SERVER_EVENTS.SOLO_ERROR);
+        return;
     } finally {
         socket.data.soloStarting = false;
+    }
+
+    // They are in the room now: a failure here costs the click, not the game.
+    try {
+        await openCell(row, col, room, socket.id, 'co-op');
+    } catch (error) {
+        console.error('Error opening the first solo cell:', error);
+        // Or the retry waits for the lock to expire.
+        await roomRepo.releaseInitLock(room).catch(() => {});
     }
 };
 

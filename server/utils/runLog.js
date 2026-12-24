@@ -41,8 +41,8 @@ const begin = (room, { board, startedAt, players, soloRules }) => {
     });
 };
 
-/** One accepted action. `opened` is the cells it uncovered, in order. */
-const record = (room, { kind, actor, row, col, opened = [] }) => {
+/** One accepted action. `opened` is the cells it uncovered, in order; `at` is when, if not now. */
+const record = (room, { kind, actor, row, col, opened = [], at = Date.now() }) => {
     const run = runs.get(room);
     if (!run || run.result) return;
     run.actors.add(actor);
@@ -53,7 +53,7 @@ const record = (room, { kind, actor, row, col, opened = [] }) => {
         return;
     }
     run.moves.push([
-        Date.now() - run.startedAt,
+        at - run.startedAt,
         KINDS[kind],
         row * run.cols + col,
         opened.map((cell) => cell.row * run.cols + cell.col),

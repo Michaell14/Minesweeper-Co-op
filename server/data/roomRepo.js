@@ -57,6 +57,12 @@ const setFields = async (room, fields) => {
     return await client.hSet(roomKey(room), fields);
 };
 
+/** Deletes the fields and says whether this caller removed any: of several at once, one gets true. */
+const claimFields = async (room, fields) => {
+    const client = await redisClient;
+    return (await client.hDel(roomKey(room), fields)) > 0;
+};
+
 /**
  * Writes the initial hash and starts its 24h expiry. A co-op room passes its
  * `board` as an array, stored encoded in the same write.
@@ -197,6 +203,7 @@ module.exports = {
     getField,
     getFields,
     setFields,
+    claimFields,
     create,
     touch,
     startGracePeriod,

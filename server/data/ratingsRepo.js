@@ -12,11 +12,11 @@ const recordRace = async (winnerId, loserId) => {
     const client = await pgPool.connect();
     try {
         await client.query('BEGIN');
-        for (const id of [winnerId, loserId]) {
+        // Inserted and locked in id order, so two results for the same pair cannot deadlock.
+        for (const id of [winnerId, loserId].sort()) {
             await client.query(
                 'INSERT INTO user_ratings (user_id, rating) VALUES ($1, $2) ON CONFLICT DO NOTHING', [id, START_RATING]);
         }
-        // Locked in id order, so two results for the same pair cannot deadlock.
         const { rows } = await client.query(
             'SELECT user_id, rating FROM user_ratings WHERE user_id = ANY($1::uuid[]) ORDER BY user_id FOR UPDATE',
             [[winnerId, loserId]],

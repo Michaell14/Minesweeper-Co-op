@@ -10,7 +10,7 @@ const mockRedis = createFakeRedis();
 jest.mock('../utils/initializeRedisClient', () => ({ redisClient: Promise.resolve(mockRedis) }));
 jest.mock('../utils/initializePgClient', () => ({ pgPool: null, isDbEnabled: () => true, query: jest.fn() }));
 jest.mock('../data/clearsRepo', () => ({ recordClear: jest.fn(async () => 'replay-id-01') }));
-jest.mock('../data/replaysRepo', () => ({ create: jest.fn(async () => 'replay-id-02'), markShared: jest.fn() }));
+jest.mock('../data/replaysRepo', () => ({ create: jest.fn(async () => 'replay-id-02'), markShared: jest.fn(async () => true) }));
 jest.mock('../data/statsRepo', () => ({ recordResult: jest.fn(async () => []) }));
 
 const clearsRepo = require('../data/clearsRepo');
@@ -84,6 +84,15 @@ test('a guest clear is not ranked but can be shared, once', async () => {
     expect(replaysRepo.create).toHaveBeenCalledTimes(1);
 });
 
+test('a ranked replay replaced since is saved again, not shared as a dead link', async () => {
+    const { socket, room } = await start();
+    await clearBoard(room, socket.id);
+    await settle();
+    replaysRepo.markShared.mockResolvedValueOnce(false);
+    expect(await shareRun(room, { user: USER, name: 'Ada' })).toBe('replay-id-02');
+    expect(replaysRepo.markShared.mock.calls).toEqual([['replay-id-01'], ['replay-id-02']]);
+});
+
 test('company of any kind takes a clear out of the rankings', async () => {
     const { socket, room } = await start();
     await addPlayerToRoom(room, 'watcher', 'Bob');
@@ -102,6 +111,15 @@ test('a loss reports how much was solved, and its replay ends on the mine', asyn
     const { moves } = runLog.replayDataOf(runLog.finished(room));
     expect(moves.at(-1)[3]).toEqual([mine.r * 9 + mine.c]);
     expect(clearsRepo.recordClear).not.toHaveBeenCalled();
+});
+
+test('a losing move is logged at the moment the game ended, not after the writes', async () => {
+    const { socket, room } = await start();
+    const mine = cells(room).find((c) => c.isMine);
+    Date.now.mockImplementation(() => (now += 5));
+    await openCell(mine.r, mine.c, room, socket.id);
+    const run = runLog.finished(room);
+    expect(runLog.replayDataOf(run).moves.at(-1)[0]).toBe(run.result.durationMs);
 });
 
 test('a game still in play has nothing to share', async () => {

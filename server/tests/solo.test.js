@@ -8,6 +8,8 @@ const mockRedis = createFakeRedis();
 jest.mock('../utils/initializeRedisClient', () => ({ redisClient: Promise.resolve(mockRedis) }));
 
 const { startSolo } = require('../controllers/soloController');
+const { openCell } = require('../game');
+const roomRepo = require('../data/roomRepo');
 const { decodeBoard } = require('../domain/boardCodec');
 const { cancelQueuedStatsUpdates } = require('../utils/playerUtils');
 
@@ -69,4 +71,20 @@ test('a failure part-way leaves nothing behind, so the next click works', async 
 
     await startSolo({ socket, ...EXPERT });
     expect(roomOf(socket)).toMatch(/^SOLO-/);
+});
+
+test('a first move that fails leaves the player in a room they can play', async () => {
+    const socket = makeSocket();
+    const quiet = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const failing = jest.spyOn(roomRepo, 'setBoard').mockRejectedValueOnce(new Error('redis blip'));
+    await startSolo({ socket, ...EXPERT });
+    expect(failing).toHaveBeenCalled();
+    quiet.mockRestore();
+
+    const room = roomOf(socket);
+    expect(socket.emit).not.toHaveBeenCalledWith('soloError');
+    expect(socket.leave).not.toHaveBeenCalled();
+    expect(mockRedis.read(`player:${socket.id}`).name).toBe('Guest');
+    await openCell(3, 27, room, socket.id, 'co-op');
+    expect(decodeBoard(mockRedis.read(`room:${room}`).board)[3][27].isOpen).toBe(true);
 });

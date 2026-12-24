@@ -74,7 +74,8 @@ const reveal = async (board, r, c, room, socketId, toUpdate, roomState, move) =>
     } catch (error) {
         console.error('Stats write dropped:', error.message);
     }
-    runLog.record(room, { ...move, actor: socketId, opened: toUpdate });
+    // At the end itself: a replay stops there and would skip a later move.
+    runLog.record(room, { ...move, actor: socketId, opened: toUpdate, at: endedAt });
     finishRun(room, { board, won: false, endedAt });
     return -1;
 };

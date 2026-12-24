@@ -29,7 +29,10 @@ test('two people launching at once share one board', async () => {
     expect(JSON.parse(stored.players).sort()).toEqual([a.id, b.id].sort());
     expect(stored).toMatchObject({ mode: 'co-op', relaxed: 'true' });
     for (const socket of [a, b]) {
-        expect(socket.emit.mock.calls.filter(([event]) => event === 'joinRoomSuccess')).toHaveLength(1);
+        const joined = socket.emit.mock.calls.filter(([event]) => event === 'joinRoomSuccess');
+        expect(joined).toHaveLength(1);
+        // Both need the room's real board, or their mine counter is wrong.
+        expect(joined[0][1]).toMatchObject({ numRows: Number(stored.numRows), numCols: Number(stored.numCols), numMines: Number(stored.numMines) });
         expect(errors(socket)).toEqual([]);
     }
 });
