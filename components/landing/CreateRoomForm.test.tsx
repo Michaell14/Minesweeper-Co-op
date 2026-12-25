@@ -17,7 +17,7 @@ test('one button, and a line saying what it makes', () => {
     render(<CreateRoomForm createRoom={createRoom} />);
     expect(screen.queryByRole('radiogroup')).toBeNull();
     expect(screen.queryByRole('textbox')).toBeNull();
-    expect(screen.getByText('Beginner, 3 shared lives')).toBeTruthy();
+    expect(screen.getByText('Intermediate, 3 shared lives')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create a room' }));
     expect(useMinesweeperStore.getState().room).toBe('fresh-canyon');
     expect(createRoom).toHaveBeenCalledOnce();

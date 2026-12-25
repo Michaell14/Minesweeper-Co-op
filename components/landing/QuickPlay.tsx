@@ -4,7 +4,7 @@ import React from 'react';
 import { useMinesweeperStore } from '@/app/store';
 import { Button, RadioCard, RadioCardGroup, pointerClass } from '@/components/ds';
 import type { SoloBoard } from '@/hooks/useGameActions';
-import { CLASSIC_BOARDS } from '@/shared/boardConfig';
+import { CLASSIC_BOARDS, DEFAULT_CLASSIC_BOARD } from '@/shared/boardConfig';
 import { readSoloBoard, saveSoloBoard } from '@/lib/soloBoard';
 import JoinPendingIndicator from '@/components/landing/JoinPendingIndicator';
 import styles from '@/components/game/board.module.css';
@@ -14,7 +14,7 @@ export interface QuickPlayProps {
     startSolo: (board: SoloBoard, row: number, col: number) => void;
 }
 
-const boardFor = (id: string) => CLASSIC_BOARDS.find((b) => b.id === id) ?? CLASSIC_BOARDS[0];
+const boardFor = (id: string) => CLASSIC_BOARDS.find((b) => b.id === id) ?? DEFAULT_CLASSIC_BOARD;
 
 /** The square under a click, or the nearest one: on a phone a third of an Expert preview is gaps. */
 const cellAt = (event: React.MouseEvent<HTMLElement>, { rows, cols }: SoloBoard): [number, number] => {
@@ -38,7 +38,7 @@ const cellAt = (event: React.MouseEvent<HTMLElement>, { rows, cols }: SoloBoard)
 export default function QuickPlay({ startSolo }: QuickPlayProps) {
     const pending = useMinesweeperStore((state) => state.joinPending !== null);
     const setBoardConfig = useMinesweeperStore((state) => state.setBoardConfig);
-    const [boardId, setBoardId] = React.useState(CLASSIC_BOARDS[0].id);
+    const [boardId, setBoardId] = React.useState(DEFAULT_CLASSIC_BOARD.id);
     const board = boardFor(boardId);
 
     const apply = React.useCallback((id: string) => {

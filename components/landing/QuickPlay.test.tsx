@@ -24,8 +24,8 @@ it('starts on the square that was clicked', () => {
 
 it('has a named button for anyone who cannot click the picture', () => {
     render(<QuickPlay startSolo={startSolo} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start Beginner game' }));
-    expect(startSolo).toHaveBeenCalledWith(expect.objectContaining({ rows: 9, cols: 9, mines: 10 }), 4, 4);
+    fireEvent.click(screen.getByRole('button', { name: 'Start Intermediate game' }));
+    expect(startSolo).toHaveBeenCalledWith(expect.objectContaining({ rows: 16, cols: 16, mines: 40 }), 8, 8);
 });
 
 it('ignores clicks while a game is already starting', () => {
@@ -57,8 +57,8 @@ it('gives a new room the same board, picked now or remembered', () => {
     localStorage.setItem('minesweeper_solo_board', 'expert');
     render(<QuickPlay startSolo={startSolo} />);
     expect(useMinesweeperStore.getState()).toMatchObject({ numRows: 16, numCols: 30, numMines: 99 });
-    fireEvent.click(screen.getByRole('radio', { name: /Intermediate/ }));
-    expect(useMinesweeperStore.getState()).toMatchObject({ numRows: 16, numCols: 16, numMines: 40 });
+    fireEvent.click(screen.getByRole('radio', { name: /Beginner/ }));
+    expect(useMinesweeperStore.getState()).toMatchObject({ numRows: 9, numCols: 9, numMines: 10 });
 });
 
 it('shows the wait where the hint was', () => {
