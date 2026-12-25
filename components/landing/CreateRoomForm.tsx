@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useMinesweeperStore } from '@/app/store';
-import { Button, pointerClass } from "@/components/ds";
+import { Button, TextButton } from "@/components/ds";
 import { CLASSIC_BOARDS, CUSTOM_SIZE, isValidBoardConfig } from "@/shared/boardConfig";
 import { DIALOGS, openDialog } from "@/lib/dialogs";
 import { generateRoomCode } from "@/lib/roomCode";
@@ -62,13 +62,9 @@ export default function CreateRoomForm({ createRoom, retryCreateRoom }: CreateRo
                 <span aria-live="polite">
                     {classic ? classic.title : `${size} board, ${difficulty}`}, {rules}
                 </span>
-                <button
-                    type="button"
-                    aria-label="Change room settings"
-                    onClick={() => openDialog(DIALOGS.roomOptions)}
-                    className={`py-2 underline hover:text-ink-muted-hover ${pointerClass}`}>
+                <TextButton aria-label="Change room settings" onClick={() => openDialog(DIALOGS.roomOptions)}>
                     Change
-                </button>
+                </TextButton>
             </p>
         </form>
     );

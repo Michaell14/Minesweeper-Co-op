@@ -20,6 +20,7 @@ import {
     SwordsIcon,
     Switch,
     Table,
+    TextButton,
     TrophyIcon,
     UserIcon,
     UserSignedInIcon,
@@ -310,6 +311,9 @@ export default function DsCatalogClient() {
                         disabled
                     </Button>
                 </div>
+                <p className="mb-0 text-pixel-xs text-ink-muted">
+                    A minor action inside a line: <TextButton>text button</TextButton>
+                </p>
             </Section>
 
             <Section
