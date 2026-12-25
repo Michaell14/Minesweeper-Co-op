@@ -51,6 +51,8 @@ export interface WinnerPayload {
 
 /** The skill numbers for a finished co-op run. `solvedThreeBV` is below `threeBV` on a loss. */
 export interface RunStats {
+    /** Which game this is, so a late replay answer is not taken for a newer one's. */
+    runId?: number;
     threeBV: number;
     solvedThreeBV: number;
     clicks: number;
@@ -120,7 +122,7 @@ export interface ClientToServerEvents {
     /** `playerId` is the co-player's SOCKET id — account ids never leave the server. */
     addRoomFriend: (payload: { room: string; playerId: string; token: number }) => void;
     resetGame: (payload: RoomPayload) => void;
-    shareReplay: (payload: RoomPayload) => void;
+    shareReplay: (payload: RoomPayload & { runId?: number }) => void;
 
     startPvpGame: (payload: RoomPayload) => void;
     resetMyBoard: (payload: RoomPayload) => void;
@@ -195,7 +197,7 @@ export interface ServerToClientEvents {
     coopLives: (payload: { room: string; relaxed: boolean; livesRemaining: number }) => void;
     resetEveryone: () => void;
     runStats: (payload: RunStats) => void;
-    replaySaved: (payload: { room: string; id: string | null }) => void;
+    replaySaved: (payload: { room: string; id: string | null; runId?: number }) => void;
 
     // --- Presence and fun ---
     receiveConfetti: () => void;

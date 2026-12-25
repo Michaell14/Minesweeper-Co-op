@@ -49,7 +49,7 @@ const finishRun = (room, outcome) => {
         if (!run) return;
         const { threeBV, solvedThreeBV, clicks, durationMs } = run.result;
         io.to(room).emit(SERVER_EVENTS.RUN_STATS, {
-            threeBV, solvedThreeBV, clicks, durationMs, canShare: run.complete && isDbEnabled(),
+            runId: run.startedAt, threeBV, solvedThreeBV, clicks, durationMs, canShare: run.complete && isDbEnabled(),
         });
         if (run.soloActor && isDbEnabled()) {
             rankClear(run).catch((error) => console.error('Ranked clear dropped:', error.message));
@@ -59,10 +59,13 @@ const finishRun = (room, outcome) => {
     }
 };
 
-/** Stores the room's finished game as a link anyone can open. Null when there is none to share. */
-const shareRun = async (room, { user, name }) => {
+/**
+ * Stores the room's finished game as a link anyone can open. Null when there is
+ * none to share, or `runId` names an earlier one. Older clients send no `runId`.
+ */
+const shareRun = async (room, { user, name, runId }) => {
     const run = runLog.finished(room);
-    if (!run || !isDbEnabled()) return null;
+    if (!run || !isDbEnabled() || (runId !== undefined && runId !== run.startedAt)) return null;
     const create = () => replaysRepo.create(
         { userId: user?.id ?? null, playerName: name, ...run.result }, runLog.replayDataOf(run));
     // Twice, because the first answer may be a ranking attempt that kept nothing,

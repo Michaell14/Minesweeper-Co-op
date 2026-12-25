@@ -166,10 +166,10 @@ const coopHandlers = (socket: AppSocket, leaveRoom: () => void): SocketHandlers 
 
     [SERVER_EVENTS.RUN_STATS]: (stats) => useMinesweeperStore.getState().setRunStats(stats),
 
-    [SERVER_EVENTS.REPLAY_SAVED]: ({ room, id }) => {
+    [SERVER_EVENTS.REPLAY_SAVED]: ({ room, id, runId }) => {
         const store = useMinesweeperStore.getState();
-        // An answer for a room already left, or a game already reset.
-        if (store.room !== room || store.replayState !== 'saving') return;
+        // An answer for a room already left, or a game already replaced.
+        if (store.room !== room || store.replayState !== 'saving' || store.runStats?.runId !== runId) return;
         store.setReplaySaved(id);
     },
 
