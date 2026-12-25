@@ -21,14 +21,16 @@ const { startSolo } = require('../controllers/soloController');
 const { addPlayerToRoom, cancelQueuedStatsUpdates } = require('../utils/playerUtils');
 const { openCell, toggleFlag } = require('../game');
 const { decodeBoard } = require('../domain/boardCodec');
+const roomRepo = require('../data/roomRepo');
+const { localWaiters } = require('../data/locks');
 
 const USER = { id: 'u1', displayName: 'Ada' };
 let n = 0;
 let now;
 
-const start = async (user = USER) => {
+const start = async (user = USER, auth = {}) => {
     const socket = {
-        id: `s${++n}`, data: { user }, handshake: { auth: {} }, emit: jest.fn(), join: jest.fn(),
+        id: `s${++n}`, data: { user }, handshake: { auth }, emit: jest.fn(), join: jest.fn(),
     };
     mockSockets.set(socket.id, socket);
     await startSolo({ socket, numRows: 9, numCols: 9, numMines: 10, row: 4, col: 4 });
@@ -100,6 +102,51 @@ test('company of any kind takes a clear out of the rankings', async () => {
     await settle();
     expect(statsSent()).toHaveLength(1);
     expect(clearsRepo.recordClear).not.toHaveBeenCalled();
+});
+
+/** Runs `join` while the first move holds the room's lock, between its snapshot and its log. */
+const duringFirstMove = (join) => {
+    const setBoard = roomRepo.setBoard;
+    let joining;
+    jest.spyOn(roomRepo, 'setBoard').mockImplementationOnce(async (room, ...rest) => {
+        joining = join(room);
+        while (localWaiters() === 0) await new Promise((resolve) => setImmediate(resolve));
+        return setBoard(room, ...rest);
+    });
+    return () => joining;
+};
+
+test('someone joining during the first move still takes the clear out of the rankings', async () => {
+    const joined = duringFirstMove((room) => addPlayerToRoom(room, 'watcher', 'Bob'));
+    const { socket, room } = await start();
+    await joined();
+    await clearBoard(room, socket.id);
+    await settle();
+    expect(statsSent()).toHaveLength(1);
+    expect(clearsRepo.recordClear).not.toHaveBeenCalled();
+});
+
+test('a reconnect during the first move is still one player', async () => {
+    const back = { id: 'back', data: { user: USER } };
+    const rejoined = duringFirstMove((room) => {
+        mockSockets.clear();
+        mockSockets.set(back.id, back);
+        return addPlayerToRoom(room, back.id, 'Ada', 'session-reload-1');
+    });
+    const { room } = await start(USER, { sessionId: 'session-reload-1' });
+    await rejoined();
+    await clearBoard(room, back.id);
+    await settle();
+    expect(clearsRepo.recordClear).toHaveBeenCalledTimes(1);
+});
+
+test('a share request for a game that has been replaced is refused', async () => {
+    const { socket, room } = await start(null);
+    await clearBoard(room, socket.id);
+    const [{ runId }] = statsSent();
+    expect(await shareRun(room, { user: null, name: 'Guest', runId: runId - 1 })).toBeNull();
+    expect(replaysRepo.create).not.toHaveBeenCalled();
+    expect(await shareRun(room, { user: null, name: 'Guest', runId })).toBe('replay-id-02');
 });
 
 test('a loss reports how much was solved, and its replay ends on the mine', async () => {

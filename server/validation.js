@@ -193,8 +193,12 @@ const isValidBestImport = (bests) =>
 /** A replay or public profile id, as domain/publicId.js mints them. */
 const isValidPublicId = (id) => typeof id === 'string' && /^[A-Za-z0-9_-]{12}$/.test(id);
 
+/** Which finished game a share is for: its start time. Absent from older clients. */
+const isValidRunId = (runId) => runId === undefined || (Number.isSafeInteger(runId) && runId >= 0);
+
 module.exports = {
     isValidPublicId,
+    isValidRunId,
     isValidRoomCode,
     isValidPlayerName,
     normalizePlayerName,

@@ -31,11 +31,11 @@ const share = async ({ socket, payload }) => {
     let id = null;
     try {
         const name = (await playerRepo.getName(socket.id)) || 'Guest';
-        id = await shareRun(payload.room, { user: socket.data?.user, name });
+        id = await shareRun(payload.room, { user: socket.data?.user, name, runId: payload.runId });
     } catch (error) {
         console.error('Error sharing a replay:', error.message);
     }
-    socket.emit(SERVER_EVENTS.REPLAY_SAVED, { room: payload.room, id });
+    socket.emit(SERVER_EVENTS.REPLAY_SAVED, { room: payload.room, id, runId: payload.runId });
 };
 
 module.exports = { open, chord, flag, reset, confetti, share };

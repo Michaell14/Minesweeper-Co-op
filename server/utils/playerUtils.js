@@ -284,19 +284,19 @@ const addPlayerToRoom = async (room, socketId, name, sessionId, avatar, onJoined
         // Take the old socket's slot; in PVP an extra player would be rejected.
         roomPlayers[roomPlayers.indexOf(reconnectedFrom)] = socketId;
         await roomRepo.setPlayers(room, roomPlayers);
-        runLog.handOver(room, reconnectedFrom, socketId);
     } else if (!roomPlayers.includes(socketId)) {
         roomPlayers.push(socketId);
         await roomRepo.setPlayers(room, roomPlayers);
-        if (reconnectedFrom) runLog.handOver(room, reconnectedFrom, socketId);
     }
-    if (roomPlayers.length > 1) runLog.markShared(room);
 
     if (mode === 'co-op') {
         // A join publishes a full board and outcome. Read and send them under
         // the same lock as moves/reset so an old win cannot follow resetEveryone.
         // The route's membership lock is outermost; actions never take it.
         return roomRepo.withActionLock(room, socketId, async () => {
+            // Under the lock too: a first move in progress starts its log from the roster before this join.
+            if (reconnectedFrom) runLog.handOver(room, reconnectedFrom, socketId);
+            if (roomPlayers.length > 1) runLog.markShared(room);
             const snapshot = await roomRepo.getState(room);
             io.to(socketId).emit(SERVER_EVENTS.COOP_LIVES, { room, relaxed: snapshot.relaxed === 'true',
                 livesRemaining: Number(snapshot.livesRemaining ?? (snapshot.relaxed === 'true' ? 3 : 1)) });

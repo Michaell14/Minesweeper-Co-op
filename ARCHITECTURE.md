@@ -451,7 +451,7 @@ token** (the daily challenge) instead.
 | `joinRoom` | `{room, name}` | `routes/room.js` |
 | `enterRoom` | `{room, name, numRows, numCols, numMines}` — join, or create if first (a Discord call) | `routes/room.js` |
 | `startSolo` | `{numRows, numCols, numMines, row, col, name?}` — no room; the server mints one | `soloController.js` |
-| `shareReplay` | `{room}` — only once the game is over | `routes/cells.js` |
+| `shareReplay` | `{room, runId}` — only once the game is over | `routes/cells.js` |
 | `openCell` | `{room, row, col}` | `routes/cells.js` |
 | `chordCell` | `{room, row, col}` | `routes/cells.js` |
 | `toggleFlag` | `{room, row, col}` | `routes/cells.js` |
@@ -499,8 +499,8 @@ Shapes are typed in `shared/socketPayloads.ts` (`ClientToServerEvents`).
 | `resetEveryone` | — |
 | `receiveConfetti` | — |
 | `soloError` | — |
-| `runStats` | `{threeBV, solvedThreeBV, clicks, durationMs, canShare}` — at game over, if the run was logged |
-| `replaySaved` | `{room, id}` — `id` null when it could not be saved |
+| `runStats` | `{runId, threeBV, solvedThreeBV, clicks, durationMs, canShare}` — at game over, if the run was logged |
+| `replaySaved` | `{room, id, runId}` — `id` null when it could not be saved |
 | `playerEmote` | `{id, name, emote}` — to the whole room, sender included |
 | `playerPing` | `{id, name, row, col, room}` — co-op only, suppressed in PVP like hover |
 | `friendsOnline` | `{ids}` — which friends were already here, on connect |

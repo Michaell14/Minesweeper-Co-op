@@ -9,6 +9,7 @@ const {
     isValidRoomCode,
     isValidPlayerName,
     isValidMode,
+    isValidRunId,
     isValidBoardConfig,
     isValidCoordinate,
     isValidHoverCoordinate,
@@ -295,4 +296,9 @@ describe('isValidBestImport', () => {
     test('rejects a payload past the entry cap', () => {
         expect(isValidBestImport(Array.from({ length: 101 }, () => record()))).toBe(false);
     });
+});
+
+describe('isValidRunId', () => {
+    test.each([undefined, 0, 1_800_000_000_000])('accepts %p', (id) => expect(isValidRunId(id)).toBe(true));
+    test.each([null, '1', -1, 1.5, NaN, Infinity, {}])('refuses %p', (id) => expect(isValidRunId(id)).toBe(false));
 });

@@ -215,7 +215,7 @@ export function useGameActions(socket: AppSocket | null) {
         const store = useMinesweeperStore.getState();
         if (!socket || !store.room || store.replayState === 'saving') return;
         store.startSavingReplay();
-        socket.emit(CLIENT_EVENTS.SHARE_REPLAY, { room: store.room });
+        socket.emit(CLIENT_EVENTS.SHARE_REPLAY, { room: store.room, runId: store.runStats?.runId });
     }, [socket]);
 
     /** A Discord call's room: joined, or created with this board by whoever gets there first. */

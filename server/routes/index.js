@@ -24,6 +24,7 @@ const {
 } = require('../domain/rateLimit');
 const {
     isValidRoomCode,
+    isValidRunId,
     isValidCoordinate,
     isValidHoverCoordinate,
     isValidEmoteId,
@@ -87,7 +88,7 @@ const ROUTES = [
         // Writes a row to Postgres, so it is limited harder than anything that only relays.
         event: CLIENT_EVENTS.SHARE_REPLAY,
         rateLimit: { key: 'shareBucket', burst: 3, perSecond: 0.2 },
-        validate: ({ room: code }) => isValidRoomCode(code),
+        validate: ({ room: code, runId }) => isValidRoomCode(code) && isValidRunId(runId),
         guard: GUARDS.ROOM_MEMBER_SILENT,
         handler: cells.share,
     },
