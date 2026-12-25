@@ -1,7 +1,39 @@
 /** Playing from the front page, and what a finished game leads to: the numbers, the replay, the rankings, a Discord call. */
 
-const START = 'button[aria-label="Start Beginner game"]';
+const START = `[...document.querySelectorAll('button')].some(b => b.textContent === 'Start Beginner game')`;
 const JOINED = `document.querySelectorAll('[role=grid] [role=gridcell]').length === 81`;
+
+/** Every way to play sits on the first screen, whichever board is picked. Only a real layout can say so. */
+async function firstScreen(page, check) {
+    await page.evaluate(`document.querySelector('[aria-label="Dismiss announcement"]')?.click(); return true;`);
+    for (const [width, height] of [[1280, 720], [375, 812], [320, 740]]) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+        const seen = JSON.parse(await page.evaluate(`
+            const out = { cut: [], tops: [] };
+            for (const board of ['beginner', 'intermediate', 'expert']) {
+                document.querySelector('input[name=soloBoard][value=' + board + ']').click();
+                await new Promise(r => setTimeout(r, 100));
+                const parts = {
+                    picker: document.querySelector('[aria-label="Select a classic board"]'),
+                    board: document.querySelector('[data-testid=solo-board]'),
+                    create: document.querySelector('form[aria-label="Create new room form"] button[type=submit]'),
+                    join: document.querySelector('form[aria-label="Join existing room form"] button[type=submit]'),
+                    daily: document.querySelector('a[aria-label^="Today"]'),
+                    match: document.querySelector('button[aria-label^="Quick match"]'),
+                };
+                for (const [name, el] of Object.entries(parts)) {
+                    const box = el.getBoundingClientRect();
+                    if (box.bottom > innerHeight || box.right > document.body.clientWidth || box.left < 0) out.cut.push(board + ' ' + name);
+                }
+                out.tops.push(Math.round(parts.create.getBoundingClientRect().top));
+            }
+            return JSON.stringify(out);
+        `));
+        check(seen.cut.length === 0, `every way to play is on the first screen at ${width}x${height}`, `off screen: ${seen.cut.join(', ')}`);
+        check(new Set(seen.tops).size === 1, `changing difficulty moves nothing at ${width}x${height}`, `Create a room sat at ${seen.tops.join(', ')}`);
+    }
+    await page.send('Emulation.clearDeviceMetricsOverride');
+}
 
 module.exports = async function solo(page, guest, { client, check }) {
     console.log('\n\x1b[1m--- SOLO ---\x1b[0m');
@@ -11,8 +43,9 @@ module.exports = async function solo(page, guest, { client, check }) {
     await page.waitFor(`!!document.querySelector('[data-solo-cell="40"]')`, { timeout: 30000 });
     check(await page.evaluate(`return document.querySelectorAll('[role=grid]').length === 0;`),
         'the front-page board is a picture, not a second grid');
+    await firstScreen(page, check);
     await page.evaluate(`document.querySelector('label input[value=beginner]').closest('label').click(); return true;`);
-    await page.waitFor(`!!document.querySelector('${START}')`, { timeout: 5000 });
+    await page.waitFor(START, { timeout: 5000 });
     await page.evaluate(`document.querySelector('[data-solo-cell="40"]').click(); return true;`);
     check(await settles(page, JOINED), 'one click on it starts a real game');
     check(await settles(page, `[...document.querySelectorAll('[role=gridcell]')].some(c => !c.getAttribute('aria-label').startsWith('Unrevealed'))`),

@@ -5,7 +5,7 @@ import { useMinesweeperStore } from '@/app/store';
 import { DIALOGS, openDialog } from '@/lib/dialogs';
 import { mineCountFor } from '@/shared/boardConfig';
 import CustomBoardDialog from './CustomBoardDialog';
-import CreateRoomForm from './CreateRoomForm';
+import RoomOptionsDialog from './RoomOptionsDialog';
 
 vi.mock('@/lib/dialogs', async () => ({
     ...await vi.importActual<typeof import('@/lib/dialogs')>('@/lib/dialogs'),
@@ -26,7 +26,8 @@ beforeEach(() => useMinesweeperStore.setState(useMinesweeperStore.getInitialStat
 test('opening and canceling a custom draft preserves the selected preset and dimensions', () => {
     useMinesweeperStore.getState().setBoardConfig('Small', 'Hard');
     const before = useMinesweeperStore.getState();
-    render(<><CreateRoomForm /><CustomBoardDialog /></>);
+    render(<><RoomOptionsDialog /><CustomBoardDialog /></>);
+    act(() => openDialog(DIALOGS.roomOptions));
     fireEvent.click(screen.getByRole('radio', { name: /Custom/ }));
     fireEvent.change(screen.getByRole('spinbutton', { name: /Number of rows/ }), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: 'Cancel custom board settings' }));
@@ -56,7 +57,7 @@ test('confirmation applies the draft and its derived mine count', async () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: /Number of rows/ }), { target: { value: '12' } });
     fireEvent.change(screen.getByRole('spinbutton', { name: /Number of columns/ }), { target: { value: '15' } });
     fireEvent.submit(container.querySelector('form')!);
-    await waitFor(() => expect(useMinesweeperStore.getState()).toMatchObject({ boardSize: 'Custom', numRows: 12, numCols: 15, numMines: 28 }));
+    await waitFor(() => expect(useMinesweeperStore.getState()).toMatchObject({ boardSize: 'Custom', numRows: 12, numCols: 15, numMines: mineCountFor(12, 15, 'Easy') }));
     expect((document.getElementById(DIALOGS.custom) as HTMLDialogElement).open).toBe(false);
 });
 

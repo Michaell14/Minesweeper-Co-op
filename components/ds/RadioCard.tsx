@@ -21,6 +21,8 @@ export interface RadioCardGroupProps {
     className?: string;
     /** Wrap onto more rows instead of scrolling. For groups of unbounded length. */
     wrap?: boolean;
+    /** One joined row of short labels, equal weight, no descriptions. */
+    segmented?: boolean;
 }
 
 export function RadioCardGroup({
@@ -31,6 +33,7 @@ export function RadioCardGroup({
     children,
     className,
     wrap = false,
+    segmented = false,
 }: RadioCardGroupProps) {
     const ctx = React.useMemo(() => ({ name, value, onChange }), [name, value, onChange]);
 
@@ -40,7 +43,7 @@ export function RadioCardGroup({
             <div
                 role="radiogroup"
                 aria-label={ariaLabel}
-                className={cx(styles.group, wrap ? styles.wrap : styles.scrollable, className)}
+                className={cx(styles.group, segmented ? styles.segmented : wrap ? styles.wrap : styles.scrollable, className)}
             >
                 {children}
             </div>

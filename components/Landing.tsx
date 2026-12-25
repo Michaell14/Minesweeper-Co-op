@@ -6,10 +6,10 @@ import { DIALOGS, openDialog } from "@/lib/dialogs";
 import AnnouncementBanner from '@/components/landing/AnnouncementBanner';
 import JoinRoomForm from '@/components/landing/JoinRoomForm';
 import CreateRoomForm from '@/components/landing/CreateRoomForm';
-import JoinPendingIndicator from '@/components/landing/JoinPendingIndicator';
 import NameDialog from '@/components/landing/NameDialog';
 import MatchSearchingDialog from '@/components/landing/MatchSearchingDialog';
 import QuickPlay, { type QuickPlayProps } from '@/components/landing/QuickPlay';
+import RoomOptionsDialog from '@/components/landing/RoomOptionsDialog';
 import CustomBoardDialog from '@/components/landing/CustomBoardDialog';
 import CustomBoardErrorDialog from '@/components/landing/CustomBoardErrorDialog';
 
@@ -23,8 +23,8 @@ interface LandingParams {
 }
 
 /**
- * The front page: play a board right here, or today's puzzle, or join or create a room. Layout and
- * composition only. `createRoom`/`joinRoom` go to the name dialogs, not the
+ * The front page: one difficulty pick, a board to click, and a room to share.
+ * Layout and composition only. `createRoom`/`joinRoom` go to the name dialogs, not the
  * forms: a form records the room code and opens a dialog, which emits once a
  * name is confirmed. Dialogs are mounted here but opened from anywhere.
  */
@@ -79,47 +79,43 @@ export default function Landing({ createRoom, joinRoom, findMatch, cancelMatch, 
         <>
             <AnnouncementBanner />
 
-            {/* Keep the heading compact to leave room for the game options. */}
-            <div className="text-center pt-4 lg:pt-8">
-                <h1 className="text-pixel-2xl md:text-pixel-4xl font-bold">Minesweeper Co-op</h1>
-                {/* Inline shortcuts, not bordered sections, so they do not compete with Join/Create. */}
-                <div className="mt-3 flex flex-wrap justify-center gap-2">
-                    {/* A link, not a button: the daily is its own page, so it can
-                        be crawled and opened in a new tab. */}
-                    <ButtonLink
-                        href="/daily"
-                        intent="primary"
-                        size="sm"
-                        aria-label="Play today's daily challenge — same board for everyone, ranked by time, one attempt">
-                        <span className="flex items-center gap-2">
-                            <CalendarIcon size={16} />
-                            Play Today&apos;s Puzzle
-                        </span>
-                    </ButtonLink>
-                    <Button
-                        intent="primary"
-                        size="sm"
-                        onClick={() => (resolved ? startMatch() : setMatchQueued(true))}
-                        disabled={matchQueued}
-                        aria-busy={matchQueued}
-                        aria-label="Quick match — race a random opponent, no room code needed">
-                        <span className="flex items-center gap-2">
-                            <SwordsIcon size={16} />
-                            Quick Match
-                        </span>
-                    </Button>
-                </div>
-            </div>
+            {/* The nav already names the site; a second wordmark here cost the first screen a row. */}
+            <h1 className="sr-only">Minesweeper Co-op</h1>
 
-            <JoinPendingIndicator />
+            <div className="mx-auto grid w-full max-w-md grid-cols-1 gap-4 px-4 py-4 lg:max-w-[1100px] lg:grid-cols-[1.45fr_1fr] lg:gap-10 lg:py-6">
+                <QuickPlay startSolo={startSolo} />
 
-            <QuickPlay startSolo={startSolo} />
-
-            <div className="flex justify-center pb-12">
-                <div className="w-full max-w-2xl mx-auto px-4">
+                <div>
+                    <h2 className="sr-only lg:not-sr-only lg:mb-4 lg:text-pixel-lg">Play together</h2>
                     <CreateRoomForm createRoom={skipNameDialog(createRoom)} retryCreateRoom={createRoom} />
-                    <div className="mt-6 pt-4 border-t border-ink-muted">
+                    <div className="mt-2 lg:mt-4">
                         <JoinRoomForm joinRoom={skipNameDialog(joinRoom)} />
+                    </div>
+
+                    <h2 className="sr-only lg:not-sr-only lg:mb-4 lg:mt-10 lg:text-pixel-lg">Or try</h2>
+                    <div className="mt-4 grid grid-cols-2 gap-2 lg:mt-0 lg:grid-cols-1">
+                        {/* A link, not a button: the daily is its own page, so it can
+                            be crawled and opened in a new tab. */}
+                        <ButtonLink
+                            href="/daily"
+                            size="sm"
+                            aria-label="Today's puzzle — same board for everyone, ranked by time, one attempt">
+                            <span className="flex h-full items-center gap-3 px-1 py-1 text-start">
+                                <CalendarIcon size={16} className="shrink-0" />
+                                Today&apos;s puzzle
+                            </span>
+                        </ButtonLink>
+                        <Button
+                            size="sm"
+                            onClick={() => (resolved ? startMatch() : setMatchQueued(true))}
+                            disabled={matchQueued}
+                            aria-busy={matchQueued}
+                            aria-label="Quick match — race a random opponent, no room code needed">
+                            <span className="flex h-full items-center gap-3 px-1 py-1 text-start">
+                                <SwordsIcon size={16} className="shrink-0" />
+                                Quick match
+                            </span>
+                        </Button>
                     </div>
                 </div>
             </div>
@@ -163,6 +159,7 @@ export default function Landing({ createRoom, joinRoom, findMatch, cancelMatch, 
                 <p className="text-pixel-xs text-ink-muted">Click the board to try again.</p>
             </Dialog>
 
+            <RoomOptionsDialog />
             <CustomBoardErrorDialog />
             <CustomBoardDialog />
         </>

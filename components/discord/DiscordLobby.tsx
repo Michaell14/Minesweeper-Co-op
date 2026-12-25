@@ -56,7 +56,7 @@ export default function DiscordLobby({ enterRoom }: { enterRoom: (room: string, 
                     <Button type="submit" intent="primary" disabled={pending}>Play together</Button>
                 </div>
             </form>
-            <JoinPendingIndicator />
+            <JoinPendingIndicator className="mt-6" />
         </main>
     );
 }

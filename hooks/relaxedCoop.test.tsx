@@ -9,6 +9,8 @@ import { SERVER_EVENTS as E } from '@/shared/events';
 import { bestsForImport, boardKey, clearBestTimes, labelForKey, readBestTime, recordBestTime } from '@/lib/bestTimes';
 import type { AppSocket } from '@/lib/initSocket';
 import CreateRoomForm from '@/components/landing/CreateRoomForm';
+import RoomOptionsDialog from '@/components/landing/RoomOptionsDialog';
+import { DIALOGS } from '@/lib/dialogs';
 import StatusBanner from '@/components/game/StatusBanner';
 import CoopLives from '@/components/game/CoopLives';
 vi.mock('@/lib/confetti', () => ({ shootConfetti: vi.fn() }));
@@ -20,16 +22,16 @@ beforeEach(() => {
 });
 
 test('rules selector defaults to standard, offers sudden death, and hides for PvP', () => {
-    const { rerender } = render(<CreateRoomForm />);
+    render(<><CreateRoomForm /><RoomOptionsDialog /></>);
+    (document.getElementById(DIALOGS.roomOptions) as HTMLDialogElement).open = true;
     expect(useMinesweeperStore.getState().relaxed).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Customize' }));
     fireEvent.click(screen.getByRole('radio', { name: /Sudden death/ }));
     expect(useMinesweeperStore.getState().relaxed).toBe(false);
     fireEvent.click(screen.getByRole('radio', { name: /Standard/ }));
     expect(useMinesweeperStore.getState().relaxed).toBe(true);
-    expect(screen.getByText(/Standard · 3 shared lives/)).toBeTruthy();
+    expect(screen.getByText('Beginner, 3 shared lives')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /PvP/ }));
-    rerender(<CreateRoomForm />);
+    expect(screen.getByText('Beginner, race a friend')).toBeTruthy();
     expect(screen.queryByRole('radio', { name: /Standard/ })).toBeNull();
 });
 

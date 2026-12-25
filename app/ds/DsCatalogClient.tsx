@@ -20,6 +20,7 @@ import {
     SwordsIcon,
     Switch,
     Table,
+    TextButton,
     TrophyIcon,
     UserIcon,
     UserSignedInIcon,
@@ -310,6 +311,9 @@ export default function DsCatalogClient() {
                         disabled
                     </Button>
                 </div>
+                <p className="mb-0 text-pixel-xs text-ink-muted">
+                    A minor action inside a line: <TextButton>text button</TextButton>
+                </p>
             </Section>
 
             <Section
@@ -393,6 +397,19 @@ export default function DsCatalogClient() {
                                     <span className="whitespace-nowrap text-[11px]">{detail}</span>
                                 }
                             />
+                        ))}
+                    </RadioCardGroup>
+                </Field>
+                <Field label="Segmented:" className="mt-4">
+                    <RadioCardGroup
+                        name="catalog-segmented"
+                        value={size}
+                        onChange={setSize}
+                        ariaLabel="Catalog segmented size"
+                        segmented
+                    >
+                        {CATALOG_SIZES.filter(({ locked }) => !locked).map(({ label }) => (
+                            <RadioCard key={label} value={label} label={label} />
                         ))}
                     </RadioCardGroup>
                 </Field>

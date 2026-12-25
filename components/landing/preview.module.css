@@ -1,0 +1,29 @@
+/*
+ * The front page's board. A fixed-height stage, so picking a bigger board
+ * shrinks its squares instead of moving everything below it.
+ */
+.stage {
+    container-type: size;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: clamp(240px, 100dvh - 480px, 320px);
+}
+
+@media (min-width: 1024px) {
+    .stage {
+        height: clamp(300px, 100dvh - 280px, 440px);
+    }
+}
+
+/* Doubled to beat .gameBoard whichever stylesheet loads last. */
+.board.board {
+    --cell-gap: 2px;
+    --ms-cell-min: 6px;
+    --cell-fit-h: calc(
+        (100cqh - var(--ms-board-inset) - (var(--board-rows-safe) + 1) * var(--cell-gap))
+        / var(--board-rows-safe)
+    );
+    /* The bevel is drawn for a full-size square. */
+    --ms-cell-bevel: clamp(1px, calc(var(--cell-size) / 9), 3px);
+}

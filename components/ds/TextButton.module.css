@@ -1,0 +1,19 @@
+/* Padded past the text for a bigger target. */
+.text {
+    padding: 8px 0;
+    color: inherit;
+    text-decoration: underline;
+}
+
+.text:hover:not(:disabled) {
+    color: var(--ms-ink-muted-hover);
+}
+
+.text:focus-visible {
+    outline: 2px solid var(--ms-intent-primary);
+    outline-offset: 2px;
+}
+
+.text:disabled {
+    cursor: not-allowed;
+}

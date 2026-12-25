@@ -22,6 +22,7 @@ export const DIALOGS = {
     inviteFriend: 'dialog-invite-friend',
 
     // Owned by components/Landing.tsx
+    roomOptions: 'dialog-room-options',
     nameCreate: 'dialog-name-create',
     nameJoin: 'dialog-name-join',
     nameMatch: 'dialog-name-match',

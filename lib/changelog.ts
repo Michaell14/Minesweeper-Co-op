@@ -18,6 +18,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        id: 'simpler-front-page',
+        date: '2026-12-25',
+        tag: 'Improved',
+        title: 'A simpler front page',
+        bullets: [
+            'Every way to play, on one screen.',
+            'Pick a difficulty once. Click the board to play solo, or create a room to play it with friends.',
+            'PvP, custom sizes and co-op rules are under Change, next to Create a room.',
+        ],
+    },
+    {
         id: 'solo-and-expert',
         date: '2026-12-24',
         tag: 'New',

@@ -6,63 +6,68 @@ import { Button, RadioCard, RadioCardGroup, pointerClass } from '@/components/ds
 import type { SoloBoard } from '@/hooks/useGameActions';
 import { CLASSIC_BOARDS } from '@/shared/boardConfig';
 import { readSoloBoard, saveSoloBoard } from '@/lib/soloBoard';
+import JoinPendingIndicator from '@/components/landing/JoinPendingIndicator';
 import styles from '@/components/game/board.module.css';
+import preview from './preview.module.css';
 
 export interface QuickPlayProps {
     startSolo: (board: SoloBoard, row: number, col: number) => void;
 }
 
+const boardFor = (id: string) => CLASSIC_BOARDS.find((b) => b.id === id) ?? CLASSIC_BOARDS[0];
+
+/** The square under a click, or the nearest one: on a phone a third of an Expert preview is gaps. */
+const cellAt = (event: React.MouseEvent<HTMLElement>, { rows, cols }: SoloBoard): [number, number] => {
+    const cell = (event.target as Element).closest<HTMLElement>('[data-solo-cell]');
+    if (cell) {
+        const index = Number(cell.dataset.soloCell);
+        return [Math.floor(index / cols), index % cols];
+    }
+    const box = event.currentTarget.getBoundingClientRect();
+    const along = (offset: number, length: number, count: number) =>
+        Math.min(count - 1, Math.max(0, Math.floor((offset / length) * count)));
+    return [along(event.clientY - box.top, box.height, rows), along(event.clientX - box.left, box.width, cols)];
+};
+
 /**
- * A covered board on the front page whose first click starts a real game. It
- * is a picture of a board, not a grid: hidden from assistive tech, which gets
- * the Start button instead, and never a second [role=grid] (CLAUDE.md trap 3).
+ * The difficulty picker, and a covered board whose first click starts a real
+ * game. The pick also sets the board a new room gets. The board is a picture,
+ * not a grid: hidden from assistive tech, which gets the Start button instead,
+ * and never a second [role=grid] (CLAUDE.md trap 3).
  */
 export default function QuickPlay({ startSolo }: QuickPlayProps) {
     const pending = useMinesweeperStore((state) => state.joinPending !== null);
+    const setBoardConfig = useMinesweeperStore((state) => state.setBoardConfig);
     const [boardId, setBoardId] = React.useState(CLASSIC_BOARDS[0].id);
+    const board = boardFor(boardId);
+
+    const apply = React.useCallback((id: string) => {
+        const { size, difficulty } = boardFor(id);
+        setBoardId(id);
+        setBoardConfig(size, difficulty);
+    }, [setBoardConfig]);
 
     // After mount, so the first client render matches SSR.
-    React.useEffect(() => setBoardId(readSoloBoard()), []);
-
-    const board = CLASSIC_BOARDS.find((b) => b.id === boardId) ?? CLASSIC_BOARDS[0];
+    React.useEffect(() => apply(readSoloBoard()), [apply]);
 
     const pick = (id: string) => {
-        setBoardId(id);
+        apply(id);
         saveSoloBoard(id);
     };
 
-    const onBoardClick = (event: React.MouseEvent) => {
-        const cell = (event.target as Element).closest('[data-solo-cell]') as HTMLElement | null;
-        if (!cell || pending) return;
-        const index = Number(cell.dataset.soloCell);
-        startSolo(board, Math.floor(index / board.cols), index % board.cols);
-    };
-
     return (
-        <section aria-labelledby="quick-play-title" className="w-full max-w-[1350px] mx-auto mt-6 [container-type:inline-size]">
-            <div className="max-w-2xl mx-auto px-4">
-                <h2 id="quick-play-title" className="text-pixel-lg">Play now</h2>
-                <RadioCardGroup name="soloBoard" value={board.id} onChange={pick} ariaLabel="Select a classic board" className="mt-3" wrap>
-                    {CLASSIC_BOARDS.map((b) => (
-                        <RadioCard
-                            key={b.id}
-                            value={b.id}
-                            label={b.title}
-                            description={<span className="whitespace-nowrap text-pixel-2xs">{b.mines} mines</span>}
-                        />
-                    ))}
-                </RadioCardGroup>
-            </div>
+        <section aria-label="Play solo">
+            <RadioCardGroup name="soloBoard" value={board.id} onChange={pick} ariaLabel="Select a classic board" segmented>
+                {CLASSIC_BOARDS.map((b) => <RadioCard key={b.id} value={b.id} label={b.title} />)}
+            </RadioCardGroup>
 
-            <div className="overflow-x-auto mt-4 px-4">
+            <div className={`${preview.stage} mt-3`}>
                 <div
                     aria-hidden="true"
                     data-testid="solo-board"
-                    data-cell-size="compact"
-                    data-wide={board.cols > 16 || undefined}
-                    className={`${styles.gameBoard} mx-auto ${pending ? 'opacity-50' : ''}`}
+                    className={`${styles.gameBoard} ${preview.board} ${pending ? 'opacity-50' : ''}`}
                     style={{ '--board-cols': board.cols, '--board-rows': board.rows } as React.CSSProperties}
-                    onClick={onBoardClick}
+                    onClick={(event) => { if (!pending) startSolo(board, ...cellAt(event, board)); }}
                     onContextMenu={(event) => event.preventDefault()}>
                     {Array.from({ length: board.rows }, (_, r) => (
                         <div key={r} className={styles.gameRow}>
@@ -78,16 +83,24 @@ export default function QuickPlay({ startSolo }: QuickPlayProps) {
                 </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-center gap-3 mt-3">
-                <Button
-                    intent="primary"
-                    size="sm"
-                    disabled={pending}
-                    onClick={() => startSolo(board, Math.floor(board.rows / 2), Math.floor(board.cols / 2))}
-                    aria-label={`Start ${board.title} game`}>
-                    Start
-                </Button>
-                <p className="text-pixel-2xs text-ink-muted m-0">Or click any square. No sign-up, never a forced guess.</p>
+            {/* One slot for the hint, the keyboard's Start button and the wait, so none of them moves the page. */}
+            <div className="group relative mt-2 flex min-h-8 items-center justify-center text-center">
+                {pending ? <JoinPendingIndicator /> : (
+                    <p className="m-0 text-pixel-2xs text-ink-muted group-focus-within:invisible sm:text-pixel-xs">
+                        <span className="[@media(pointer:coarse)]:hidden">Click</span>
+                        <span className="hidden [@media(pointer:coarse)]:inline">Tap</span>
+                        {' '}any square to play solo
+                    </p>
+                )}
+                {/* Hidden on the wrapper: a ds button's outline is a shadow, which clipping its own box leaves showing. */}
+                <div className="sr-only focus-within:not-sr-only focus-within:!absolute">
+                    <Button
+                        size="sm"
+                        disabled={pending}
+                        onClick={() => startSolo(board, Math.floor(board.rows / 2), Math.floor(board.cols / 2))}>
+                        Start {board.title} game
+                    </Button>
+                </div>
             </div>
         </section>
     );

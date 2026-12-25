@@ -54,15 +54,18 @@ components/
     Timer.tsx             The run clock, ticking locally from a server timestamp
     GameSummary.tsx       End-of-game numbers; reads co-op vs PVP differently
     BestTimeNote.tsx      Your record for this board, and whether this run beat it
-    BestForBoard.tsx      The same record on the landing page, before you play
+    BestForBoard.tsx      The same record in the room settings, before you play
     RoomPanel.tsx         Room code, copy-link, and the invite prompt when you are alone
     Cell.tsx              One cell: mouse handling, hover highlight, memoized
     board.module.css      Board and cell styles, incl. the viewport-fit cell sizing
-  Landing.tsx             Front page: layout and composition only
+  Landing.tsx             Front page: layout and composition only, everything on the first screen
   landing/                Its pieces, each owning its own form state
     AnnouncementBanner.tsx  The dismissable strip; owns its own visibility
     JoinRoomForm.tsx        Join field + the ?room= join-link effect that fills it
-    CreateRoomForm.tsx      Room code, and the mode/size/difficulty rows
+    QuickPlay.tsx           The one difficulty pick (solo AND a new room) and the board you click to start
+    preview.module.css      That board's fixed-height stage; a bigger board shrinks instead of moving the page
+    CreateRoomForm.tsx      The create button, and a line saying what it makes
+    RoomOptionsDialog.tsx   Behind "Change": mode, size, difficulty, co-op rules
     CustomBoardDialog.tsx   Hand-rolled dimensions, with the derived mine preview
     CustomBoardErrorDialog.tsx  Out-of-range dimensions
     NameDialog.tsx          "Enter your Name", shared by create and join
@@ -612,9 +615,9 @@ Boards are generated lazily on the **first click**, guarded by a Redis `SET NX` 
 > off.
 
 ### Board size and difficulty
-Two independent axes on the landing page: size gives the dimensions, difficulty gives a **mine density**. Only the resulting `numRows`/`numCols`/`numMines` cross the wire — the server never sees a size or difficulty name, which is why the split needed no protocol change.
+Two independent axes in the room settings dialog: size gives the dimensions, difficulty gives a **mine density**. Only the resulting `numRows`/`numCols`/`numMines` cross the wire — the server never sees a size or difficulty name, which is why the split needed no protocol change.
 
-The two are combined in exactly one place: `setBoardConfig()` in `state/boardConfigSlice.ts`, which calls `mineCountFor()` (`shared/boardConfig.js`) to derive the mine count and writes dimensions, mines and both labels atomically. Landing's radio cards call it directly rather than deriving anything themselves — the derivation living in the store, not the component, is what stops a second caller from writing dimensions that disagree with the size/difficulty labels. `setDimensions` still exists as a raw override with no label attached, used only by `joinRoomSuccess` to sync a joining player's flag counter to numbers the server already picked.
+The two are combined in exactly one place: `setBoardConfig()` in `state/boardConfigSlice.ts`, which calls `mineCountFor()` (`shared/boardConfig.js`) to derive the mine count and writes dimensions, mines and both labels atomically. The front page's Beginner / Intermediate / Expert pick and the dialog's radio cards call it directly rather than deriving anything themselves — the derivation living in the store, not the component, is what stops a second caller from writing dimensions that disagree with the size/difficulty labels. `setDimensions` still exists as a raw override with no label attached, used only by `joinRoomSuccess` to sync a joining player's flag counter to numbers the server already picked.
 
 The densities are picked so the three pre-split presets stay reachable on the diagonal: Small+Easy is 9x9/10, Medium+Medium is 16x16/40, Large+Hard is 20x16/60. A custom board supplies its own dimensions and takes its mine count from the selected difficulty like any other size; there is no hand-typed mine count any more. `server/tests/boardConfig.test.js` pins all of this down.
 
