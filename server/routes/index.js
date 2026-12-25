@@ -42,6 +42,7 @@ const friends = require('./friends');
 const pvp = require('./pvp');
 const daily = require('./daily');
 const match = require('./match');
+const solo = require('./solo');
 
 /** Room code plus an in-range cell — what every board action needs. */
 const roomAndCell = ({ room: code, row, col }) => isValidRoomCode(code) && isValidCoordinate(row, col);
@@ -54,6 +55,7 @@ const ROUTES = [
     // --- Room lifecycle: these answer their own refusals (see above) ---
     { event: CLIENT_EVENTS.CREATE_ROOM, guard: GUARDS.NONE, handler: room.create },
     { event: CLIENT_EVENTS.JOIN_ROOM, guard: GUARDS.NONE, handler: room.join },
+    { event: CLIENT_EVENTS.ENTER_ROOM, guard: GUARDS.NONE, handler: room.enter },
     { event: CLIENT_EVENTS.PLAYER_LEAVE, guard: GUARDS.NONE, handler: room.leave },
 
     // --- Board actions: room member, or nothing happens. Sent in bursts, so the admission is reused ---
@@ -80,6 +82,14 @@ const ROUTES = [
         validate: ({ room: code }) => isValidRoomCode(code),
         guard: GUARDS.ROOM_MEMBER,
         handler: cells.reset,
+    },
+    {
+        // Writes a row to Postgres, so it is limited harder than anything that only relays.
+        event: CLIENT_EVENTS.SHARE_REPLAY,
+        rateLimit: { key: 'shareBucket', burst: 3, perSecond: 0.2 },
+        validate: ({ room: code }) => isValidRoomCode(code),
+        guard: GUARDS.ROOM_MEMBER_SILENT,
+        handler: cells.share,
     },
     {
         event: CLIENT_EVENTS.EMIT_CONFETTI,
@@ -175,6 +185,9 @@ const ROUTES = [
     { event: CLIENT_EVENTS.FIND_MATCH, guard: GUARDS.NONE, handler: match.find },
     { event: CLIENT_EVENTS.CANCEL_MATCH, guard: GUARDS.NONE, handler: match.cancel },
     { event: CLIENT_EVENTS.START_PRACTICE_RACE, guard: GUARDS.NONE, handler: match.practice },
+
+    // --- Solo: pre-room too; answers its own refusal with `soloError` ---
+    { event: CLIENT_EVENTS.START_SOLO, guard: GUARDS.NONE, handler: solo.start },
 
     // --- Daily challenge: not a room, addressed by date + browser token ---
     { event: CLIENT_EVENTS.START_DAILY, guard: GUARDS.NONE, handler: daily.start },

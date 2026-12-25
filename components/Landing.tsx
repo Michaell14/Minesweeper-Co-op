@@ -9,6 +9,7 @@ import CreateRoomForm from '@/components/landing/CreateRoomForm';
 import JoinPendingIndicator from '@/components/landing/JoinPendingIndicator';
 import NameDialog from '@/components/landing/NameDialog';
 import MatchSearchingDialog from '@/components/landing/MatchSearchingDialog';
+import QuickPlay, { type QuickPlayProps } from '@/components/landing/QuickPlay';
 import CustomBoardDialog from '@/components/landing/CustomBoardDialog';
 import CustomBoardErrorDialog from '@/components/landing/CustomBoardErrorDialog';
 
@@ -18,15 +19,16 @@ interface LandingParams {
     findMatch: () => void;
     cancelMatch: () => void;
     startPracticeRace: () => void;
+    startSolo: QuickPlayProps['startSolo'];
 }
 
 /**
- * The front page: play today's puzzle, join a room, or create one. Layout and
+ * The front page: play a board right here, or today's puzzle, or join or create a room. Layout and
  * composition only. `createRoom`/`joinRoom` go to the name dialogs, not the
  * forms: a form records the room code and opens a dialog, which emits once a
  * name is confirmed. Dialogs are mounted here but opened from anywhere.
  */
-export default function Landing({ createRoom, joinRoom, findMatch, cancelMatch, startPracticeRace }: LandingParams) {
+export default function Landing({ createRoom, joinRoom, findMatch, cancelMatch, startPracticeRace, startSolo }: LandingParams) {
     const setName = useMinesweeperStore((state) => state.setName);
 
     /*
@@ -111,6 +113,8 @@ export default function Landing({ createRoom, joinRoom, findMatch, cancelMatch, 
 
             <JoinPendingIndicator />
 
+            <QuickPlay startSolo={startSolo} />
+
             <div className="flex justify-center pb-12">
                 <div className="w-full max-w-2xl mx-auto px-4">
                     <CreateRoomForm createRoom={skipNameDialog(createRoom)} retryCreateRoom={createRoom} />
@@ -149,6 +153,14 @@ export default function Landing({ createRoom, joinRoom, findMatch, cancelMatch, 
                 <p className="text-pixel-xs text-ink-muted">
                     Try again, or create a room and share the code instead.
                 </p>
+            </Dialog>
+
+            <Dialog
+                id={DIALOGS.soloError}
+                title="Couldn't start your game."
+                alert
+                actions={<DialogClose aria-label="Close">Close</DialogClose>}>
+                <p className="text-pixel-xs text-ink-muted">Click the board to try again.</p>
             </Dialog>
 
             <CustomBoardErrorDialog />

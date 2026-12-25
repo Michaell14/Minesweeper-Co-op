@@ -4,6 +4,8 @@
  * encoding.
  */
 
+import { shareOrigin } from '@/lib/discord';
+
 export const ROOM_QUERY_PARAM = 'room';
 
 /** Existing rooms may have codes longer than our generated two-word codes. */
@@ -31,8 +33,7 @@ export function parseRoomInput(input: string): { room: string } | { error: strin
 
 /** An absolute URL that, when opened, auto-fills and offers to join this room. */
 export function buildJoinUrl(room: string): string {
-    const url = new URL(window.location.href);
-    url.search = '';
+    const url = new URL(window.location.pathname, shareOrigin());
     url.searchParams.set(ROOM_QUERY_PARAM, room);
     return url.toString();
 }

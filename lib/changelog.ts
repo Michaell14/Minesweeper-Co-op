@@ -18,6 +18,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+        id: 'solo-and-expert',
+        date: '2026-12-24',
+        tag: 'New',
+        title: 'Play solo in one click',
+        bullets: [
+            'The front page now has a board on it. Click a square and you are playing.',
+            'Classic Beginner, Intermediate and Expert (30x16, 99 mines), all without a forced guess.',
+            'On a phone, press and hold a square to flag it.',
+        ],
+    },
+    {
+        id: 'rankings-and-replays',
+        date: '2026-12-24',
+        tag: 'New',
+        title: 'Rankings, replays and ranked races',
+        bullets: [
+            'Every finished board now shows its 3BV, your speed and your efficiency, and you can share a replay.',
+            'Rankings for the classic boards, this week and all time. You only appear if you turn it on in your profile.',
+            'Quick Match is ranked when both players are signed in.',
+        ],
+    },
+    {
         id: 'happy-holidays-2026',
         date: '2026-11-25',
         tag: 'New',

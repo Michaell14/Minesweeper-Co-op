@@ -6,42 +6,19 @@
  * (`DEFAULT_PRESET`): per-size queues at this traffic would all be empty.
  */
 
-const crypto = require('crypto');
 const { io } = require('../utils/initializeClient');
 const { createRoom } = require('../utils/gameUtils');
 const { addPlayerToRoom } = require('../utils/playerUtils');
 const { isValidPlayerName } = require('../validation');
 const { displayNameFor } = require('../utils/playerIdentity');
+const { mintRoomCode } = require('../utils/roomCodes');
+const { canRate } = require('../utils/ratedRace');
 const { DEFAULT_PRESET } = require('../../shared/boardConfig');
 const { MATCH_ENTRY_STALE_MS } = require('../data/keys');
 const matchRepo = require('../data/matchRepo');
 const roomRepo = require('../data/roomRepo');
 const playerRepo = require('../data/playerRepo');
 const { SERVER_EVENTS } = require('../../shared/events');
-
-/** The room code a match plays under. No ambiguous glyphs: the code is shown and passed on. */
-const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-const CODE_LENGTH = 6;
-const CODE_ATTEMPTS = 5;
-
-const randomCode = (prefix) => {
-    const bytes = crypto.randomBytes(CODE_LENGTH);
-    let code = '';
-    for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[bytes[i] % CODE_ALPHABET.length];
-    return `${prefix}-${code}`;
-};
-
-/**
- * A code no live room holds. Collision-checked because room codes are user
- * text, so `QM-ABC123` can exist by hand. Throws; the caller answers `matchError`.
- */
-const mintRoomCode = async (prefix) => {
-    for (let attempt = 0; attempt < CODE_ATTEMPTS; attempt++) {
-        const code = randomCode(prefix);
-        if (!(await roomRepo.exists(code))) return code;
-    }
-    throw new Error(`Could not mint a free ${prefix} room code`);
-};
 
 /** Whether this socket is still connected to THIS process. */
 const isConnected = (socketId) => Boolean(io.sockets?.sockets?.get(socketId));
@@ -115,7 +92,11 @@ const startMatch = async ({ host, hostSocket, guestSocket, guestName, guestSessi
 
     try {
         await createRoom(room, rows, cols, mines, 'pvp');
-        await roomRepo.setFields(room, { hostSocket: hostSocket.id });
+        const rated = canRate(hostSocket.id, guestSocket.id);
+        await roomRepo.setFields(room, {
+            hostSocket: hostSocket.id,
+            ...(rated && { ratable: 'true' }),
+        });
 
         hostSocket.join(room);
         guestSocket.join(room);
@@ -131,8 +112,8 @@ const startMatch = async ({ host, hostSocket, guestSocket, guestName, guestSessi
         // Read back so the opponent sees the validated stored avatar, as on join.
         const hostAvatar = await playerRepo.getAvatar(hostSocket.id);
         const guestAvatar = await playerRepo.getAvatar(guestSocket.id);
-        io.to(hostSocket.id).emit(SERVER_EVENTS.PVP_ROOM_READY, { opponentName: guestName, opponentAvatar: guestAvatar, isHost: true });
-        io.to(guestSocket.id).emit(SERVER_EVENTS.PVP_ROOM_READY, { opponentName: host.name, opponentAvatar: hostAvatar, isHost: false });
+        io.to(hostSocket.id).emit(SERVER_EVENTS.PVP_ROOM_READY, { opponentName: guestName, opponentAvatar: guestAvatar, isHost: true, rated });
+        io.to(guestSocket.id).emit(SERVER_EVENTS.PVP_ROOM_READY, { opponentName: host.name, opponentAvatar: hostAvatar, isHost: false, rated });
 
         return room;
     } catch (error) {

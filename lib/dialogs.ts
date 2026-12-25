@@ -27,6 +27,7 @@ export const DIALOGS = {
     nameMatch: 'dialog-name-match',
     matchSearching: 'dialog-match-searching',
     matchError: 'dialog-match-error',
+    soloError: 'dialog-solo-error',
     custom: 'dialog-custom',
     customError: 'dialog-custom-error',
 

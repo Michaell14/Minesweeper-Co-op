@@ -71,9 +71,9 @@ describe('a room guard is never handed an unvalidated room code', () => {
 describe('rate limits are fully specified', () => {
     const limited = ROUTES.filter((route) => route.rateLimit);
 
-    test('the rate-limited routes are the ones that fan out on a client\'s say-so', () => {
+    test('the rate-limited routes are the ones that fan out on a client\'s say-so, plus the replay write', () => {
         expect(limited.map(eventOf).sort()).toEqual(
-            [CLIENT_EVENTS.CELL_HOVER, CLIENT_EVENTS.SEND_EMOTE, CLIENT_EVENTS.PING_CELL].sort(),
+            [CLIENT_EVENTS.CELL_HOVER, CLIENT_EVENTS.SEND_EMOTE, CLIENT_EVENTS.PING_CELL, CLIENT_EVENTS.SHARE_REPLAY].sort(),
         );
     });
 

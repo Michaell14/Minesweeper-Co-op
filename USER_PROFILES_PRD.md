@@ -37,7 +37,7 @@ sockets. All four of those change.
 | Where profiles live | **Full accounts, server-authoritative** | Not local-only, not local-first-with-sync. |
 | Auth | **Auth.js (OAuth-only: Google + GitHub)** | No passwords, no email infra, no recovery flows — providers own identity. Users without Google/GitHub cannot sign up; accepted. |
 | Database | **Heroku Postgres** (`pg` + `node-pg-migrate` in `server/`) | Redis stays exactly what it is: ephemeral live-game state. |
-| Profile visibility | **Private stats only** | No public profile pages, no persistent global leaderboards. Deletes name-uniqueness, moderation, and most anti-cheat scope. |
+| Profile visibility | **Private by default, public by opt-in** (changed 2026-12-24; was "private stats only") | `/rankings` and `/player/[id]` show only accounts that switched on "Show me in the rankings". Names are neither unique nor moderated beyond length, and bots are filtered only by plausibility (ARCHITECTURE.md §5, *Rankings*). |
 | Stats depth | **Aggregates + recent window** | Lifetime aggregates, per-board bests, plus the last ~50 games in detail. Not full unbounded history. |
 | Customization scope | **All four areas** | Custom themes/palette editor, gameplay preferences, sound (from zero), HUD/layout options. |
 | Daily challenge tie-in | **Name + history only** | Signed-in daily entries show the account display name and flow into private stats. Leaderboard stays the same 48h board. Anonymous path untouched. |
@@ -60,7 +60,7 @@ sockets. All four of those change.
 
 **Non-goals**
 
-- Public profiles, friend systems, chat, avatars.
+- Friend systems, chat, avatars. (Public profiles were here too; they became an opt-in on 2026-12-24.)
 - Persistent global leaderboards (the 48h daily board is unchanged).
 - Migrating anonymous play onto accounts — guests stay first-class.
 - Anti-cheat beyond "the server records results itself." Private stats make

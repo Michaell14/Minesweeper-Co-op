@@ -161,6 +161,16 @@ const coopHandlers = (socket: AppSocket, leaveRoom: () => void): SocketHandlers 
         store.setGameOver(false);
         store.setGameWon(false);
         store.clearAllHovers();
+        store.resetRun();
+    },
+
+    [SERVER_EVENTS.RUN_STATS]: (stats) => useMinesweeperStore.getState().setRunStats(stats),
+
+    [SERVER_EVENTS.REPLAY_SAVED]: ({ room, id }) => {
+        const store = useMinesweeperStore.getState();
+        // An answer for a room already left, or a game already reset.
+        if (store.room !== room || store.replayState !== 'saving') return;
+        store.setReplaySaved(id);
     },
 
     // --- Room management ---
@@ -191,6 +201,7 @@ const coopHandlers = (socket: AppSocket, leaveRoom: () => void): SocketHandlers 
         );
         store.setRelaxed(data.relaxed === true);
         store.setLivesRemaining(data.livesRemaining ?? 3);
+        store.resetRun();
         store.setPlayerJoined(true);
         resolvePlay(socket, 'entered', boardProperties(useMinesweeperStore.getState()));
     },
@@ -209,6 +220,8 @@ const coopHandlers = (socket: AppSocket, leaveRoom: () => void): SocketHandlers 
         // Daily and the resumed room are mutually exclusive views: an offer
         // landing while on Daily would set playerJoined in the background.
         if (store.dailyActive) return;
+        // They just started a new game; the old room must not pull them out of it.
+        if (store.joinPending === 'solo') return;
         // An offer for a different room is a stale session; only the room they
         // are already in is theirs to reclaim.
         if (store.playerJoined && store.room !== room) return;
@@ -240,6 +253,12 @@ const coopHandlers = (socket: AppSocket, leaveRoom: () => void): SocketHandlers 
         resolvePlay(socket, 'error');
         useMinesweeperStore.getState().setJoinPending(null);
         openDialog(DIALOGS.createRoomError);
+    },
+
+    [SERVER_EVENTS.SOLO_ERROR]: () => {
+        resolvePlay(socket, 'error');
+        useMinesweeperStore.getState().setJoinPending(null);
+        openDialog(DIALOGS.soloError);
     },
 
     [SERVER_EVENTS.ROOM_DOES_NOT_EXIST_ERROR]: () => {
@@ -357,6 +376,7 @@ const pvpHandlers = (socket: AppSocket): SocketHandlers => ({
     [SERVER_EVENTS.PVP_ROOM_READY]: (data) => {
         const store = useMinesweeperStore.getState();
         store.setPvpRoomReady(true);
+        store.resetRun(data?.rated === true);
         if (data?.opponentName) store.setPvpOpponentName(data.opponentName);
         if (data?.opponentAvatar !== undefined) store.setPvpOpponentAvatar(data.opponentAvatar);
         if (data?.isHost !== undefined) store.setPvpIsHost(data.isHost);
@@ -364,6 +384,7 @@ const pvpHandlers = (socket: AppSocket): SocketHandlers => ({
 
     [SERVER_EVENTS.PVP_GAME_STARTED]: (data) => {
         const store = useMinesweeperStore.getState();
+        store.resetRun(data?.rated === true);
         store.setPvpStarted(true);
         store.setPvpOpponentStatus("playing");
         if (data?.totalSafeCells) store.setPvpTotalSafeCells(data.totalSafeCells);
@@ -439,12 +460,15 @@ const pvpHandlers = (socket: AppSocket): SocketHandlers => ({
     [SERVER_EVENTS.PVP_REMATCH_STARTED]: ({ totalSafeCells, isHost }) => {
         const store = useMinesweeperStore.getState();
         store.resetPvpState();
+        store.resetRun();
         store.setPvpStarted(true);
         store.setPvpOpponentStatus("playing");
         store.setPvpTotalSafeCells(totalSafeCells);
         store.setPvpOpponentProgress(0);
         store.setPvpIsHost(isHost); // Restore host status after reset
     },
+
+    [SERVER_EVENTS.RATING_UPDATE]: (update) => useMinesweeperStore.getState().setRatingUpdate(update),
 });
 
 /**

@@ -16,9 +16,10 @@ export interface GameDialogsProps {
     resetGame: () => void;
     resetMyBoard: () => void;
     pvpRematch: () => void;
+    shareReplay: () => void;
 }
 
-export default function GameDialogs({ resetGame, resetMyBoard, pvpRematch, addRoomFriend }: GameDialogsProps) {
+export default function GameDialogs({ resetGame, resetMyBoard, pvpRematch, addRoomFriend, shareReplay }: GameDialogsProps) {
     const summaryProps = { addRoomFriend };
     const relaxed = useMinesweeperStore((state) => state.relaxed);
     const gameOverName = useMinesweeperStore((state) => state.gameOverName);
@@ -72,7 +73,7 @@ export default function GameDialogs({ resetGame, resetMyBoard, pvpRematch, addRo
                 {!gameWon && (
                     <p>{relaxed ? 'Your team uncovered three mines. Try another board together.' : <><span className="underline decoration-2">{gameOverName}</span> hit a bomb.</>}</p>
                 )}
-                <GameSummary {...summaryProps} won={gameWon} />
+                <GameSummary {...summaryProps} won={gameWon} shareReplay={shareReplay} />
             </Dialog>
 
             {/* Both room errors carry a way out; a bare title over "Cancel" was

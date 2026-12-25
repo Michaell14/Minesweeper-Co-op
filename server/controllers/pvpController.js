@@ -6,6 +6,7 @@ const playerRepo = require('../data/playerRepo');
 const { pvpPlayerFields } = require('../data/keys');
 const { pvpIndexOf } = require('../domain/pvpPlayer');
 const { startedAtOf } = require('../domain/clock');
+const { ratedFieldsFor } = require('../utils/ratedRace');
 const { SERVER_EVENTS } = require('../../shared/events');
 
 /**
@@ -53,6 +54,7 @@ const startRace = async ({ socket, room, io }, rematch = false) =>
 
             // Both players race from the same server timestamp.
             const startedAt = Date.now();
+            const ratedFields = ratedFieldsFor(roomState, player1Socket, player2Socket);
 
             // The same layout for both, already opened at the shared start cell,
             // plus the pristine copy resetMyBoard restores from.
@@ -75,6 +77,7 @@ const startRace = async ({ socket, room, io }, rematch = false) =>
                 player2Progress: openedCells.toString(),
                 winnerSocket: '',
                 sharedOpenedCells: openedCells.toString(),
+                ...ratedFields,
             });
 
             const player1Name = await playerRepo.getName(player1Socket);
@@ -104,7 +107,9 @@ const startRace = async ({ socket, room, io }, rematch = false) =>
                 io.to(player1Socket).emit(SERVER_EVENTS.PVP_REMATCH_STARTED, { totalSafeCells, isHost: true });
                 io.to(player2Socket).emit(SERVER_EVENTS.PVP_REMATCH_STARTED, { totalSafeCells, isHost: false });
             } else {
-                io.to(room).emit(SERVER_EVENTS.PVP_GAME_STARTED, { totalSafeCells });
+                io.to(room).emit(SERVER_EVENTS.PVP_GAME_STARTED, {
+                    totalSafeCells, rated: Boolean(ratedFields.ratedPlayer1),
+                });
             }
 
             const visibleBoard = projectBoard(sharedBoard);

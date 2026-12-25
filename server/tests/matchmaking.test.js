@@ -165,8 +165,8 @@ describe('two searchers', () => {
         expect(bob.rooms.has(aliceJoin.room)).toBe(true);
 
         // The lobby, announced as a hand-made PVP room announces it; anonymous, so no avatar.
-        expect(payloadOf('alice', SERVER_EVENTS.PVP_ROOM_READY)).toEqual({ opponentName: 'Bob', opponentAvatar: null, isHost: true });
-        expect(payloadOf('bob', SERVER_EVENTS.PVP_ROOM_READY)).toEqual({ opponentName: 'Alice', opponentAvatar: null, isHost: false });
+        expect(payloadOf('alice', SERVER_EVENTS.PVP_ROOM_READY)).toEqual({ opponentName: 'Bob', opponentAvatar: null, isHost: true, rated: false });
+        expect(payloadOf('bob', SERVER_EVENTS.PVP_ROOM_READY)).toEqual({ opponentName: 'Alice', opponentAvatar: null, isHost: false, rated: false });
 
         // Nobody is left waiting.
         expect(await matchRepo.listWaiting()).toEqual([]);

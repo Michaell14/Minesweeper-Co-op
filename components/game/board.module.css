@@ -9,6 +9,13 @@
     --ms-cell-size: var(--ms-cell-size-large);
 }
 
+/* A classic Expert board on a phone pans sideways rather than shrinking past a fingertip. */
+@media (pointer: coarse) {
+    .gameBoard[data-wide] {
+        --ms-cell-min: 28px;
+    }
+}
+
 /* The board grid. */
 .gameBoard {
     /* Local names: CursorLayer.tsx reads --cell-size and --cell-gap off this element at runtime. */
@@ -62,6 +69,10 @@
     border: var(--ms-border-width) solid var(--ms-border-color);
     padding: var(--cell-gap);
     cursor: pointer; /* Cursor pointer for the entire board */
+    /* A held finger flags; it must not select digits or raise iOS's callout. */
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
     position: relative; /* Anchors the remote-cursor overlay */
 }
 

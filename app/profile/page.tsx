@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import ProfileClient from "./ProfileClient";
 
 /**
- * The private stats dashboard — own account only, nothing public
- * (USER_PROFILES_PRD.md: private stats was the visibility decision).
+ * The private stats dashboard — own account only. What others may see is
+ * /player/[id], and only after opting in (components/VisibilityToggle.tsx).
  * noindex for the same reason as /settings.
  */
 export const metadata: Metadata = {

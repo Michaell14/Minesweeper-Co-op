@@ -16,7 +16,7 @@ const { isTakeoverOfLiveSession } = require('../utils/sessionGuard');
 const { isValidRoomCode, isValidPlayerName, isValidBoardConfig, isValidMode, isValidRelaxed } = require('../validation');
 const { SERVER_EVENTS } = require('../../shared/events');
 
-const create = async ({ socket, io, payload }) => {
+const create = async ({ socket, payload, onTaken }) => {
     const { room, numRows, numCols, numMines, name, mode, relaxed } = payload;
     try {
         // Validate the name as it will be STORED — see join below.
@@ -32,12 +32,9 @@ const create = async ({ socket, io, payload }) => {
             return;
         }
 
-        await roomRepo.withJoinLock(room, socket.id, async () => {
+        const taken = await roomRepo.withJoinLock(room, socket.id, async () => {
             // Checking and creating must be one decision, including the first roster entry.
-            if (await roomRepo.exists(room)) {
-                socket.emit(SERVER_EVENTS.CREATE_ROOM_ERROR);
-                return;
-            }
+            if (await roomRepo.exists(room)) return true;
             socket.join(room);
 
             await createRoomState(room, numRows, numCols, numMines, mode, true, relaxed === true);
@@ -47,10 +44,13 @@ const create = async ({ socket, io, payload }) => {
             }
 
             await addPlayerToRoom(room, socket.id, displayName, socket.handshake.auth?.sessionId, socket.data?.user?.avatar);
-            socket.emit(SERVER_EVENTS.JOIN_ROOM_SUCCESS, { room, mode, isHost: mode === 'pvp',
+            socket.emit(SERVER_EVENTS.JOIN_ROOM_SUCCESS, { room, mode, isHost: mode === 'pvp', numRows, numCols, numMines,
                 ...(relaxed === true && { relaxed: true, livesRemaining: 3 }),
             });
+            return false;
         });
+        // Outside the lock: joining takes it too, and it is not reentrant.
+        if (taken) await (onTaken ? onTaken() : socket.emit(SERVER_EVENTS.CREATE_ROOM_ERROR));
     } catch (error) {
         console.error('Error in createRoom:', error);
         socket.emit(SERVER_EVENTS.CREATE_ROOM_ERROR);
@@ -175,6 +175,13 @@ const join = async ({ socket, io, payload }) => {
     }
 };
 
+/** Join the room, or create it if this is the first one there. Two at once end up together. */
+const enter = (ctx) => create({
+    ...ctx,
+    payload: { ...ctx.payload, mode: 'co-op', relaxed: true },
+    onTaken: () => join(ctx),
+});
+
 /**
  * Two independent jobs, two try/catch blocks. Sharing one meant a Redis blip
  * in forgetRoom skipped removePlayer, leaving the leaver in the room.
@@ -196,4 +203,4 @@ const leave = async ({ socket }) => {
     }
 };
 
-module.exports = { create, join, leave };
+module.exports = { create, join, enter, leave };

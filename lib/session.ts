@@ -1,9 +1,14 @@
+import { activityRoom, inActivity } from '@/lib/discord';
+
 /**
  * Per-tab session id, so the server recognises a reconnecting player.
  * sessionStorage, not localStorage: a second tab presenting the same id would
  * read as a reconnect and evict the first tab. Per-tab still survives a reload.
  */
 const STORAGE_KEY = "minesweeper_session_id";
+
+/** Discord reuses one tab for every call, and a session must not resume the last call's room in this one. */
+const storageKey = () => (inActivity() ? `${STORAGE_KEY}:${activityRoom()}` : STORAGE_KEY);
 
 /**
  * Must be unguessable: whoever presents an id takes that session's seat.
@@ -25,10 +30,10 @@ const randomId = (): string => {
 export function getOrCreateSessionId(): string {
     if (typeof window === "undefined") return "";
 
-    let sessionId = sessionStorage.getItem(STORAGE_KEY) || "";
+    let sessionId = sessionStorage.getItem(storageKey()) || "";
     if (!sessionId) {
         sessionId = randomId();
-        sessionStorage.setItem(STORAGE_KEY, sessionId);
+        sessionStorage.setItem(storageKey(), sessionId);
     }
     return sessionId;
 }

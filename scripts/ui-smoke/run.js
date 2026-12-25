@@ -10,6 +10,7 @@
 const fs = require('fs');
 const { launchChrome, attach, newTarget, sleep } = require('./cdp');
 const qualityOfLife = require('./quality-of-life');
+const solo = require('./solo');
 
 const CLIENT = process.env.UI_SMOKE_CLIENT || 'http://localhost:3000';
 const SERVER = process.env.UI_SMOKE_SERVER || 'http://localhost:3001';
@@ -1594,10 +1595,15 @@ async function emotes(host, guest) {
         const qualityPage = await attach(await newTarget('about:blank'));
         await qualityOfLife(qualityPage, { client: CLIENT, check, selectCard });
 
+        const soloPage = await attach(await newTarget('about:blank'));
+        const soloGuest = await attach(await newTarget('about:blank'));
+        await solo(soloPage, soloGuest, { client: CLIENT, check });
+
         console.log('\n\x1b[1m--- CONSOLE ---\x1b[0m');
         const errors = [...page.consoleErrors, ...host.consoleErrors, ...guest.consoleErrors,
             ...emoteHost.consoleErrors, ...emoteGuest.consoleErrors,
-            ...linkHost.consoleErrors, ...linkGuest.consoleErrors, ...qualityPage.consoleErrors]
+            ...linkHost.consoleErrors, ...linkGuest.consoleErrors, ...qualityPage.consoleErrors,
+            ...soloPage.consoleErrors, ...soloGuest.consoleErrors]
             .filter((e) => !/favicon|404/i.test(e));
         check(errors.length === 0, 'no uncaught errors in any client', errors.slice(0, 3).join('\n'));
     } catch (e) {

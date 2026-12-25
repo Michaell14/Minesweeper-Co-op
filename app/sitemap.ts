@@ -11,6 +11,7 @@ const ROUTES: { path: string; priority: number; changeFrequency: "daily" | "week
     { path: "", priority: 1, changeFrequency: "weekly" },
     // Daily, because the board behind it is a different puzzle every day.
     { path: "/daily", priority: 0.9, changeFrequency: "daily" },
+    { path: "/rankings", priority: 0.8, changeFrequency: "daily" },
     { path: "/how-to-play", priority: 0.7, changeFrequency: "monthly" },
     { path: "/drills", priority: 0.7, changeFrequency: "monthly" },
     // One per lesson: the pattern names are the searched terms.

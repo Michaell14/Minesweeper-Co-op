@@ -7,6 +7,7 @@ const { replayClockOf } = require('../domain/clock');
 const playerRepo = require('../data/playerRepo');
 const sessionRepo = require('../data/sessionRepo');
 const { sessionHolder } = require('./sessionGuard');
+const runLog = require('./runLog');
 const { isValidAvatarId, isValidSessionId } = require('../validation');
 const { SERVER_EVENTS } = require('../../shared/events');
 
@@ -283,10 +284,13 @@ const addPlayerToRoom = async (room, socketId, name, sessionId, avatar, onJoined
         // Take the old socket's slot; in PVP an extra player would be rejected.
         roomPlayers[roomPlayers.indexOf(reconnectedFrom)] = socketId;
         await roomRepo.setPlayers(room, roomPlayers);
+        runLog.handOver(room, reconnectedFrom, socketId);
     } else if (!roomPlayers.includes(socketId)) {
         roomPlayers.push(socketId);
         await roomRepo.setPlayers(room, roomPlayers);
+        if (reconnectedFrom) runLog.handOver(room, reconnectedFrom, socketId);
     }
+    if (roomPlayers.length > 1) runLog.markShared(room);
 
     if (mode === 'co-op') {
         // A join publishes a full board and outcome. Read and send them under

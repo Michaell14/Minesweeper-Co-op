@@ -7,6 +7,8 @@
 
 const { openCell, chordCell, toggleFlag } = require('../game');
 const { resetGame } = require('../utils/gameUtils');
+const { shareRun } = require('../utils/runRecorder');
+const playerRepo = require('../data/playerRepo');
 const { SERVER_EVENTS } = require('../../shared/events');
 
 const open = async ({ socket, payload, roomState }) =>
@@ -24,4 +26,16 @@ const reset = async ({ payload }) => await resetGame(payload.room);
 const confetti = async ({ io, payload }) =>
     io.to(payload.room).emit(SERVER_EVENTS.RECEIVE_CONFETTI);
 
-module.exports = { open, chord, flag, reset, confetti };
+/** Answers the sender alone, null included, so the button can stop waiting. */
+const share = async ({ socket, payload }) => {
+    let id = null;
+    try {
+        const name = (await playerRepo.getName(socket.id)) || 'Guest';
+        id = await shareRun(payload.room, { user: socket.data?.user, name });
+    } catch (error) {
+        console.error('Error sharing a replay:', error.message);
+    }
+    socket.emit(SERVER_EVENTS.REPLAY_SAVED, { room: payload.room, id });
+};
+
+module.exports = { open, chord, flag, reset, confetti, share };

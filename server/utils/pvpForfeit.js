@@ -13,6 +13,7 @@ const { io } = require('../utils/initializeClient');
 const { SERVER_EVENTS } = require('../../shared/events');
 const { PVP_RECONNECT_GRACE_MS } = require('../config');
 const { readStamp } = require('../domain/clock');
+const { settleRated } = require('./ratedRace');
 
 /** Awards the race to `survivor` unless the room filled back up meanwhile. */
 const settleForfeit = async (room, survivor) => {
@@ -48,6 +49,7 @@ const settleForfeit = async (room, survivor) => {
         winnerSocket: survivor,
         winnerName: (await playerRepo.getName(survivor)) || 'You',
     });
+    await settleRated(room, slot);
 
     return true;
 };

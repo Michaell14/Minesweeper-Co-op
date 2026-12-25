@@ -2,7 +2,7 @@ import { io, Socket } from "socket.io-client";
 import type { ClientToServerEvents, ServerToClientEvents } from "@/shared/socketPayloads";
 import { getBridgeToken } from "@/lib/authBridge";
 // Not re-exported: anything reading the URL from here pulls socket.io with it.
-import { serverURL } from "@/lib/serverUrl";
+import { DISCORD_SERVER_PREFIX, inDiscordFrame, serverURL } from "@/lib/serverUrl";
 
 /**
  * The socket, carrying the protocol: emits and the `hooks/useGameEvents.ts`
@@ -20,7 +20,10 @@ export type AppSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
  * redirect, so the socket reconnects fresh with the new token.
  */
 export function initSocket(sessionId?: string): AppSocket {
-    return io(serverURL, {
+    // socket.io reads a URL path as a namespace, so the prefix goes in `path`. Discord proxies WebSockets, not long polling.
+    const discord = inDiscordFrame && { path: `${DISCORD_SERVER_PREFIX}/socket.io`, transports: ["websocket"] };
+    return io(discord ? window.location.origin : serverURL, {
+        ...discord,
         reconnection: true,
         autoConnect: false,
         auth: (cb) => {

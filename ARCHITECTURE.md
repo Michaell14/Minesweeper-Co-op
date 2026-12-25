@@ -449,6 +449,9 @@ token** (the daily challenge) instead.
 |---|---|---|
 | `createRoom` | `{room, numRows, numCols, numMines, name, mode}` | `routes/room.js` |
 | `joinRoom` | `{room, name}` | `routes/room.js` |
+| `enterRoom` | `{room, name, numRows, numCols, numMines}` — join, or create if first (a Discord call) | `routes/room.js` |
+| `startSolo` | `{numRows, numCols, numMines, row, col, name?}` — no room; the server mints one | `soloController.js` |
+| `shareReplay` | `{room}` — only once the game is over | `routes/cells.js` |
 | `openCell` | `{room, row, col}` | `routes/cells.js` |
 | `chordCell` | `{room, row, col}` | `routes/cells.js` |
 | `toggleFlag` | `{room, row, col}` | `routes/cells.js` |
@@ -495,6 +498,9 @@ Shapes are typed in `shared/socketPayloads.ts` (`ClientToServerEvents`).
 | `gameOver` | `playerName` |
 | `resetEveryone` | — |
 | `receiveConfetti` | — |
+| `soloError` | — |
+| `runStats` | `{threeBV, solvedThreeBV, clicks, durationMs, canShare}` — at game over, if the run was logged |
+| `replaySaved` | `{room, id}` — `id` null when it could not be saved |
 | `playerEmote` | `{id, name, emote}` — to the whole room, sender included |
 | `playerPing` | `{id, name, row, col, room}` — co-op only, suppressed in PVP like hover |
 | `friendsOnline` | `{ids}` — which friends were already here, on connect |
@@ -510,7 +516,8 @@ Shapes are typed in `shared/socketPayloads.ts` (`ClientToServerEvents`).
 | Event | Payload |
 |---|---|
 | `pvpRoomFull` | — |
-| `pvpRoomReady` | `{opponentName, isHost}` |
+| `pvpRoomReady` | `{opponentName, isHost, rated?}` |
+| `ratingUpdate` | `{rating, change}` — to the account's own sockets, after a rated race |
 | `pvpGameStarted` | `{totalSafeCells}` |
 | `pvpBoardUpdate` | `{board, playerIndex, opponentName?, opponentProgress?, totalSafeCells?, gameOver?}` — reconnect snapshots include this player's mine-hit state independently of the race winner |
 | `pvpUpdateCells` | same shape as `updateCells` |
@@ -703,6 +710,44 @@ anything pretending a second player exists. The corollary is the design rule:
 it is a *target*, never a bot with a name. A practice clear does record a
 personal best and account stats, because it is a genuine solo clear of a real
 no-guess board — what is deliberately never written is a fake opponent result.
+
+### Solo play
+
+`startSolo` carries a board and a cell: the server mints a `SOLO-` room, joins the
+sender and plays the cell, so the front page's first click is move one. It is an
+ordinary sudden-death co-op room, with nothing marking it as solo.
+
+### Run numbers and replays
+
+`utils/runLog.js` keeps one move log per co-op room **in process memory**: Redis is
+metered in ops, and a click already spends its share. The cost is that a restart
+(every deploy) drops the logs of games in flight; those finish with no numbers and
+no replay, never with wrong ones. It relies on there being one process, as the
+action locks already do.
+
+At game over `utils/runRecorder.js` emits `runStats`: the board's 3BV, how much of
+it was solved, and clicks. Not PVP or the daily, which keep no log. `shareReplay`
+stores mines and moves in Postgres (`replays`) and answers `replaySaved`. A shared
+replay is dropped after 90 days unless it is somebody's ranked time. It is
+readable by anyone with the id, and only once the game is over.
+
+### Rankings
+
+`/api/rankings/:board` covers `CLASSIC_BOARDS`, this week (from Monday, UTC) or all
+time. A clear is filed only when it was won, sudden death, no-guess, played by one
+signed-in account throughout, fully logged and humanly possible (at least 500 ms,
+at most 12 3BV/s). **That stops accidents and crude scripts, not a patient bot.**
+
+Listing is opt-in (`users.is_public`, default false): times are filed either way
+and appear when the switch is turned on. Lists are cached in memory for 30 seconds
+and dropped when anybody changes theirs.
+
+### Ranked 1v1
+
+There is no ranked queue: splitting the few people searching would leave both
+halves waiting. A quick match is rated when both sides are signed in as different
+accounts, for its first race only, and at most five times a day per pair. Elo from
+1200, K=32, floor 100; a forfeit counts as a loss.
 
 ### Daily challenge
 
@@ -1195,6 +1240,29 @@ break any such import, since only `server/` would be pushed.
 `server/node_modules` exists on the dyno and the server resolves its own
 dependencies. The root `package.json` therefore lists only what the frontend
 needs; the server's are declared once, in `server/package.json`.
+
+### Discord Activity
+
+The site runs inside a Discord call with no build of its own. Discord frames `/` at
+`https://<client id>.discordsays.com/?instance_id=…`; `lib/discord.ts` recognises the
+host, `app/page.tsx` shows `DiscordLobby` in place of the front page, and everyone in
+the call derives the same room code from `instance_id`. `enterRoom` joins that room or
+creates it under the join lock, so two people arriving together cannot split.
+
+One-time setup in the Discord Developer Portal, by the account that will own the app:
+
+1. Create an application, then Activities → Settings → **Enable Activities**, and tick
+   the supported platforms.
+2. Activities → URL Mappings: `/` → `www.minesweepercoop.com`, and `/server` →
+   the Heroku host in `lib/serverUrl.ts` (no `https://`).
+3. Turn on Developer Mode in your own Discord client, join a voice channel and launch
+   it from the Activity shelf. Until it is published only the app's team can.
+
+No environment variable is involved: the client id is read from the hostname. Players
+are guests there, since sign-in redirects cannot run in the frame. The frame's traffic
+goes through Discord's proxy, which documents WebSockets but not long polling, so the
+socket is WebSocket-only there. To see the lobby without Discord, run the dev client
+and open `/?instance_id=anything`.
 
 ## 7. Development
 
