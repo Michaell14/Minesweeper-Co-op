@@ -4,6 +4,15 @@ module.exports = async function qualityOfLife(page, { client, check, selectCard 
     await page.goto(client);
     await page.waitFor(`!!document.querySelector('form[aria-label="Create new room form"]')`);
 
+    await page.click('[aria-label="Change room settings"]');
+    await page.waitFor(`document.getElementById('dialog-room-options')?.open`);
+    await page.click('#dialog-room-options input[value="pvp"] + div');
+    await page.click('#dialog-room-options button[type=submit]');
+    await page.waitFor(`!document.getElementById('dialog-room-options')?.open`);
+    check(await page.evaluate(`return /race a friend/.test(document.querySelector('form[aria-label="Create new room form"]').textContent);`),
+        'Change opens the room settings and the front page shows what was picked');
+    await selectCard(page, 'Select game mode', 'Co-op');
+
     const selectedSize = () => page.evaluate(`return document.querySelector('[aria-label="Select board size"] input:checked')?.value;`);
     await selectCard(page, 'Select board size', 'Small');
     await selectCard(page, 'Select board size', 'Custom');

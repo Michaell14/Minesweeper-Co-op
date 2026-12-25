@@ -93,32 +93,29 @@ export default function JoinRoomForm({ joinRoom }: JoinRoomFormProps) {
     const invalid = error !== null;
 
     return (
-        <>
-            <p className="text-pixel-xs text-ink-muted">Have a room code or invite link?</p>
-            <form onSubmit={onSubmit} className="mt-2" aria-label="Join existing room form">
-                <div className="flex items-start gap-3">
-                    <div className="flex-1">
-                        <Field invalid={invalid} errorText={error}>
-                            <Input
-                                ref={inputRef}
-                                name="roomCode"
-                                type="text"
-                                size="sm"
-                                placeholder="Room code or invite link"
-                                invalid={invalid}
-                                aria-invalid={invalid}
-                                aria-label="Room code to join"
-                                aria-required="true"
-                                autoCapitalize="none"
-                                autoCorrect="off"
-                                spellCheck={false}
-                                autoComplete="off"
-                                onChange={onChange} />
-                        </Field>
-                    </div>
-                    <Button type="submit" intent="primary" size="sm" className="shrink-0" aria-label="Join room">Join</Button>
+        <form onSubmit={onSubmit} aria-label="Join existing room form">
+            <div className="flex items-start gap-2">
+                <div className="min-w-0 flex-1">
+                    <Field invalid={invalid} errorText={error}>
+                        <Input
+                            ref={inputRef}
+                            name="roomCode"
+                            type="text"
+                            size="sm"
+                            placeholder="Room code or link"
+                            invalid={invalid}
+                            aria-invalid={invalid}
+                            aria-label="Room code to join"
+                            aria-required="true"
+                            autoCapitalize="none"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            autoComplete="off"
+                            onChange={onChange} />
+                    </Field>
                 </div>
-            </form>
-        </>
+                <Button type="submit" size="sm" className="shrink-0" aria-label="Join room">Join</Button>
+            </div>
+        </form>
     );
 }

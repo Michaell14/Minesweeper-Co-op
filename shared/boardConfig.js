@@ -86,7 +86,7 @@ const sizePreset = (sizeTitle) => BOARD_SIZES.find((s) => s.title === sizeTitle)
 
 const DEFAULT_SIZE_PRESET = sizePreset(DEFAULT_SIZE) || BOARD_SIZES[0];
 
-/** The board a fresh client starts on: 16x16, 40 mines. */
+/** The quick match board: 16x16, 40 mines. */
 const DEFAULT_PRESET = {
     rows: DEFAULT_SIZE_PRESET.rows,
     cols: DEFAULT_SIZE_PRESET.cols,
@@ -120,7 +120,7 @@ const CLASSIC_BOARDS = [
     { id: 'expert', title: 'Expert', size: 'Wide', difficulty: 'Extreme' },
 ].map(({ id, title, size, difficulty }) => {
     const { rows, cols } = sizePreset(size);
-    return { id, title, rows, cols, mines: mineCountFor(rows, cols, difficulty) };
+    return { id, title, size, difficulty, rows, cols, mines: mineCountFor(rows, cols, difficulty) };
 });
 
 /** Playable? Mines stay under half the board so the 3x3 first-click safe zone always fits. */

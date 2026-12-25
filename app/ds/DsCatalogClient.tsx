@@ -396,6 +396,19 @@ export default function DsCatalogClient() {
                         ))}
                     </RadioCardGroup>
                 </Field>
+                <Field label="Segmented:" className="mt-4">
+                    <RadioCardGroup
+                        name="catalog-segmented"
+                        value={size}
+                        onChange={setSize}
+                        ariaLabel="Catalog segmented size"
+                        segmented
+                    >
+                        {CATALOG_SIZES.filter(({ locked }) => !locked).map(({ label }) => (
+                            <RadioCard key={label} value={label} label={label} />
+                        ))}
+                    </RadioCardGroup>
+                </Field>
             </Section>
 
             <Section

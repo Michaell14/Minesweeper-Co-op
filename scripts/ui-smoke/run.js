@@ -82,13 +82,10 @@ async function preflight() {
 
 /**
  * Ticks one radio card by its group's aria-label and its own label. Scoped to
- * the group: "Medium" is both a size and a difficulty.
+ * the group: "Medium" is both a size and a difficulty. Clicked from script,
+ * so the room settings dialog need not be open (quality-of-life.js opens it).
  */
-const selectCard = async (page, groupLabel, cardLabel) => {
-    if (await page.evaluate(`return !!document.querySelector('[aria-label=${JSON.stringify(groupLabel)}]')?.closest('[hidden]');`)) {
-        await page.click('button[aria-expanded="false"][aria-controls]');
-    }
-    return page.evaluate(`
+const selectCard = (page, groupLabel, cardLabel) => page.evaluate(`
     const group = document.querySelector('[aria-label=${JSON.stringify(groupLabel)}]');
     if (!group) throw new Error('no ${groupLabel} group');
     const card = [...group.querySelectorAll('label')]
@@ -97,7 +94,6 @@ const selectCard = async (page, groupLabel, cardLabel) => {
     card.click();
     return true;
 `);
-};
 
 /** The descriptions under one group's cards, e.g. ['10 mines', '13 mines', ...]. */
 const cardNotes = (page, groupLabel) => page.evaluate(`
@@ -105,20 +101,14 @@ const cardNotes = (page, groupLabel) => page.evaluate(`
     return [...group.querySelectorAll('label')].map(l => l.textContent.trim());
 `);
 
-/** Fills the room form, then the name dialog, and waits for the board. */
-async function enterRoom(page, { room, name, mode }) {
+/** Fills the room form, then the name dialog, and waits for the board. `board: null` keeps the settings already made. */
+async function enterRoom(page, { room, name, mode, board = 'Intermediate' }) {
     const formLabel = mode === 'join' ? 'Join existing room form' : 'Create new room form';
     const dialogId = mode === 'join' ? 'dialog-name-join' : 'dialog-name-create';
 
+    if (mode !== 'join' && board) await selectCard(page, 'Select a classic board', board);
     if (mode === 'pvp') {
-        await page.evaluate(`
-            const el = [...document.querySelectorAll('div, label, button, [role=radio]')]
-                .filter(e => e.offsetParent !== null && e.textContent.trim().startsWith('PvP'))
-                .sort((a, b) => a.textContent.length - b.textContent.length)[0];
-            if (!el) throw new Error('no PvP mode option');
-            el.click();
-            return true;
-        `);
+        await selectCard(page, 'Select game mode', 'PvP');
         await sleep(250);
     }
 
@@ -167,7 +157,7 @@ async function coop(page) {
         { label: 'landing renders on the default settings' });
     pass('landing renders the create-room form');
     check(await page.evaluate(`return !document.querySelector('form[aria-label="Create new room form"] input[type="text"]');`), 'room creation needs no code input');
-    check(await page.evaluate(`return document.querySelector('button[aria-expanded="false"]')?.textContent === 'Customize';`), 'custom settings start collapsed');
+    check(await page.evaluate(`return document.querySelector('#dialog-room-options')?.open === false;`), 'room settings start closed');
     const desktopShot = await page.send('Page.captureScreenshot', { format: 'png' });
     require('fs').writeFileSync('/tmp/minesweeper-simple-desktop.png', Buffer.from(desktopShot.data, 'base64'));
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
@@ -353,7 +343,9 @@ async function sizeAndDifficulty(page) {
     await page.waitFor(`!!document.querySelector('[aria-label="Select board size"]')`,
         { timeout: 60000, label: 'landing renders the size selector' });
 
-    // At the default Medium size the difficulty row is priced for a 16x16.
+    // Intermediate is Medium by Medium, so the difficulty row is priced for a 16x16.
+    await selectCard(page, 'Select a classic board', 'Intermediate');
+    await sleep(250);
     const atMedium = await cardNotes(page, 'Select game difficulty');
     check(atMedium.join('|') === 'Easy31 mines|Medium40 mines|Hard48 mines|Extreme53 mines',
         'difficulty cards show mine counts for the selected size',
@@ -373,7 +365,7 @@ async function sizeAndDifficulty(page) {
     await selectCard(page, 'Select game difficulty', 'Extreme');
     await sleep(250);
 
-    room = await enterRoom(page, { room, name: 'Solo' });
+    room = await enterRoom(page, { room, name: 'Solo', board: null });
     await page.waitFor(`${cellCount} >= 81`, { label: 'a 9x9 board renders' });
 
     const cells = await page.evaluate(`return ${cellCount};`);
@@ -396,13 +388,13 @@ async function sizeAndDifficulty(page) {
     `);
     await page.waitFor(`!!document.querySelector('form[aria-label="Create new room form"]')`, { label: 'returns to landing' });
 
-    // Leaving resets BOTH axes. Scoped to the create form: the page has other radio groups.
+    // Leaving drops the room's own settings and goes back to the front page's pick.
     const backToDefaults = await page.evaluate(`
-        const form = document.querySelector('form[aria-label="Create new room form"]');
-        return [...form.querySelectorAll('input[type=radio]')].filter(r => r.checked).map(r => r.value).join(',');
+        const options = document.querySelector('#dialog-room-options');
+        return [...options.querySelectorAll('input[type=radio]')].filter(r => r.checked).map(r => r.value).join(',');
     `);
     check(backToDefaults === 'co-op,Medium,Medium,relaxed',
-        'leaving resets size and difficulty to the defaults',
+        'leaving puts the room settings back on the picked board',
         `got "${backToDefaults}"`);
 }
 
@@ -1418,15 +1410,15 @@ async function daily(page) {
         if (leave) leave.click();
         return true;
     `);
-    await page.waitFor(`!!document.querySelector('[aria-label^="Play today\\'s daily challenge"]')`,
+    await page.waitFor(`!!document.querySelector('[aria-label^="Today\\'s puzzle"]')`,
         { timeout: 60000, label: 'the landing page renders its daily button' });
 
     const href = await page.evaluate(
-        `return document.querySelector('[aria-label^="Play today\\'s daily challenge"]').getAttribute('href')`);
+        `return document.querySelector('[aria-label^="Today\\'s puzzle"]').getAttribute('href')`);
     check(href === '/daily', `the landing button links to plain /daily (${href})`,
         `expected /daily with no query, got ${href}`);
 
-    await page.click(`[aria-label^="Play today's daily challenge"]`);
+    await page.click(`[aria-label^="Today's puzzle"]`);
     await page.waitFor(`document.querySelectorAll('[role=gridcell]').length > 0`,
         { label: 'the landing button lands on the board' });
     pass('the landing button lands on the board');

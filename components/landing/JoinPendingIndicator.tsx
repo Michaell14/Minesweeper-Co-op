@@ -11,7 +11,7 @@ const SLOW_HINT_MS = 8_000;
  * so a cold-dyno wait does not read as a swallowed click. Set at emit
  * (useGameActions), cleared by whichever reply lands (hooks/useGameEvents.ts).
  */
-export default function JoinPendingIndicator() {
+export default function JoinPendingIndicator({ className = '' }: { className?: string }) {
     const pending = useMinesweeperStore((state) => state.joinPending);
     const [slow, setSlow] = React.useState(false);
 
@@ -27,8 +27,8 @@ export default function JoinPendingIndicator() {
     if (!pending) return null;
 
     return (
-        <div role="status" aria-live="polite" className="mt-6 text-center text-pixel-sm text-ink-muted">
-            <p>{pending === 'solo' ? 'Starting your game…' : pending === 'create' ? 'Creating room…' : 'Joining room…'}</p>
+        <div role="status" aria-live="polite" className={`text-center text-pixel-sm text-ink-muted ${className}`}>
+            <p className="m-0">{pending === 'solo' ? 'Starting your game…' : pending === 'create' ? 'Creating room…' : 'Joining room…'}</p>
             {slow && <p className="mt-2 text-pixel-2xs">Still trying — the server may be waking up.</p>}
         </div>
     );
