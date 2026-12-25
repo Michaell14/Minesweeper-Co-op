@@ -29,9 +29,9 @@ test('rules selector defaults to standard, offers sudden death, and hides for Pv
     expect(useMinesweeperStore.getState().relaxed).toBe(false);
     fireEvent.click(screen.getByRole('radio', { name: /Standard/ }));
     expect(useMinesweeperStore.getState().relaxed).toBe(true);
-    expect(screen.getByText('Beginner, 3 shared lives')).toBeTruthy();
+    expect(screen.getByText('Intermediate, 3 shared lives')).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: /PvP/ }));
-    expect(screen.getByText('Beginner, race a friend')).toBeTruthy();
+    expect(screen.getByText('Intermediate, race a friend')).toBeTruthy();
     expect(screen.queryByRole('radio', { name: /Standard/ })).toBeNull();
 });
 

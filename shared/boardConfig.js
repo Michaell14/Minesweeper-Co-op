@@ -86,7 +86,7 @@ const sizePreset = (sizeTitle) => BOARD_SIZES.find((s) => s.title === sizeTitle)
 
 const DEFAULT_SIZE_PRESET = sizePreset(DEFAULT_SIZE) || BOARD_SIZES[0];
 
-/** The quick match board: 16x16, 40 mines. */
+/** The board a fresh client starts on, and quick match plays: 16x16, 40 mines (Intermediate). */
 const DEFAULT_PRESET = {
     rows: DEFAULT_SIZE_PRESET.rows,
     cols: DEFAULT_SIZE_PRESET.cols,
@@ -123,6 +123,9 @@ const CLASSIC_BOARDS = [
     return { id, title, size, difficulty, rows, cols, mines: mineCountFor(rows, cols, difficulty) };
 });
 
+/** The front page's pick for someone who has never made one. */
+const DEFAULT_CLASSIC_BOARD = CLASSIC_BOARDS.find((b) => b.size === DEFAULT_SIZE && b.difficulty === DEFAULT_DIFFICULTY) || CLASSIC_BOARDS[0];
+
 /** Playable? Mines stay under half the board so the 3x3 first-click safe zone always fits. */
 const isValidBoardConfig = (numRows, numCols, numMines) => {
     const { MIN_ROWS, MAX_ROWS, MIN_COLS, MAX_COLS, MIN_MINES } = BOARD_LIMITS;
@@ -144,6 +147,7 @@ module.exports = {
     DAILY_PRESET,
     ALL_PRESETS,
     CLASSIC_BOARDS,
+    DEFAULT_CLASSIC_BOARD,
     BOARD_LIMITS,
     maxMinesFor,
     mineCountFor,

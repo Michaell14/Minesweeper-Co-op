@@ -57,7 +57,7 @@ test('confirmation applies the draft and its derived mine count', async () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: /Number of rows/ }), { target: { value: '12' } });
     fireEvent.change(screen.getByRole('spinbutton', { name: /Number of columns/ }), { target: { value: '15' } });
     fireEvent.submit(container.querySelector('form')!);
-    await waitFor(() => expect(useMinesweeperStore.getState()).toMatchObject({ boardSize: 'Custom', numRows: 12, numCols: 15, numMines: mineCountFor(12, 15, 'Easy') }));
+    await waitFor(() => expect(useMinesweeperStore.getState()).toMatchObject({ boardSize: 'Custom', numRows: 12, numCols: 15, numMines: mineCountFor(12, 15, 'Medium') }));
     expect((document.getElementById(DIALOGS.custom) as HTMLDialogElement).open).toBe(false);
 });
 

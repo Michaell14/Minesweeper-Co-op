@@ -1,11 +1,11 @@
 import { StateCreator } from 'zustand';
-import { CLASSIC_BOARDS, mineCountFor, sizePreset } from '@/shared/boardConfig';
+import { DEFAULT_DIFFICULTY, DEFAULT_SIZE, DEFAULT_PRESET, mineCountFor, sizePreset } from '@/shared/boardConfig';
 import type { MinesweeperState } from './store';
 import type { GameMode } from '@/shared/socketPayloads';
 
 /**
- * Board dimensions, size/difficulty labels, and mode. Defaults to
- * Beginner. `boardSize` and `difficulty` are LABELS for the landing
+ * Board dimensions, size/difficulty labels, and mode. Defaults from
+ * shared/boardConfig. `boardSize` and `difficulty` are LABELS for the landing
  * page; only the numbers are emitted, and `setBoardConfig` is the ONE place
  * that derives them, so a user pick cannot disagree with its labels.
  */
@@ -38,15 +38,12 @@ export interface BoardConfigSlice {
     setMode: (mode: GameMode) => void;
 }
 
-/** Beginner, the front page's first pick. */
-const START = CLASSIC_BOARDS[0];
-
 export const createBoardConfigSlice: StateCreator<MinesweeperState, [], [], BoardConfigSlice> = (set) => ({
-    numRows: START.rows,
-    numCols: START.cols,
-    numMines: START.mines,
-    boardSize: START.size,
-    difficulty: START.difficulty,
+    numRows: DEFAULT_PRESET.rows,
+    numCols: DEFAULT_PRESET.cols,
+    numMines: DEFAULT_PRESET.mines,
+    boardSize: DEFAULT_SIZE,
+    difficulty: DEFAULT_DIFFICULTY,
     mode: 'co-op',
     relaxed: true,
     livesRemaining: 3,

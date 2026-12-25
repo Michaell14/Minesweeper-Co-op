@@ -16,6 +16,7 @@ const {
     DAILY_PRESET,
     ALL_PRESETS,
     CLASSIC_BOARDS,
+    DEFAULT_CLASSIC_BOARD,
     BOARD_LIMITS,
     maxMinesFor,
     mineCountFor,
@@ -49,6 +50,7 @@ describe('CLASSIC_BOARDS', () => {
     });
 
     test('are all playable', () => {
+        expect(DEFAULT_CLASSIC_BOARD.id).toBe('intermediate');
         for (const b of CLASSIC_BOARDS) expect(isValidBoardConfig(b.rows, b.cols, b.mines)).toBe(true);
     });
 });

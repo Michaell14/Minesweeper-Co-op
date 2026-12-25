@@ -5,7 +5,7 @@ import { useMinesweeperStore } from "@/app/store";
 import { throttle } from "@/lib/throttle";
 import { getOrCreateDailyAttemptToken, readDailyAttemptToken } from "@/lib/dailyIdentity";
 import { DIALOGS, openDialog } from "@/lib/dialogs";
-import { CLASSIC_BOARDS } from "@/shared/boardConfig";
+import { DEFAULT_DIFFICULTY, DEFAULT_SIZE } from "@/shared/boardConfig";
 import { CLIENT_EVENTS } from "@/shared/events";
 import type { AppSocket } from "@/lib/initSocket";
 import { playSound, type SoundName } from "@/lib/sound";
@@ -135,7 +135,7 @@ export function useGameActions(socket: AppSocket | null) {
         // Also retires any in-flight co-player list, so rejoining the same
         // room does not inherit the last visit's players.
         store.resetRoomFriends();
-        store.setBoardConfig(CLASSIC_BOARDS[0].size, CLASSIC_BOARDS[0].difficulty);
+        store.setBoardConfig(DEFAULT_SIZE, DEFAULT_DIFFICULTY);
         store.clearAllHovers();
         store.clearPlayerEmotes();
         store.clearPlayerPings();
