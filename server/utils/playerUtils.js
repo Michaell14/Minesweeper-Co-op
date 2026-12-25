@@ -286,6 +286,8 @@ const addPlayerToRoom = async (room, socketId, name, sessionId, avatar, onJoined
         await roomRepo.setPlayers(room, roomPlayers);
     } else if (!roomPlayers.includes(socketId)) {
         roomPlayers.push(socketId);
+        // Now, in case the move in progress wins; and again under the lock, in case it is the first.
+        if (roomPlayers.length > 1) runLog.markShared(room);
         await roomRepo.setPlayers(room, roomPlayers);
     }
 

@@ -104,8 +104,8 @@ test('company of any kind takes a clear out of the rankings', async () => {
     expect(clearsRepo.recordClear).not.toHaveBeenCalled();
 });
 
-/** Runs `join` while the first move holds the room's lock, between its snapshot and its log. */
-const duringFirstMove = (join) => {
+/** Runs `join` while the next move holds the room's lock, after it has read the room. */
+const duringNextMove = (join) => {
     const setBoard = roomRepo.setBoard;
     let joining;
     jest.spyOn(roomRepo, 'setBoard').mockImplementationOnce(async (room, ...rest) => {
@@ -117,7 +117,7 @@ const duringFirstMove = (join) => {
 };
 
 test('someone joining during the first move still takes the clear out of the rankings', async () => {
-    const joined = duringFirstMove((room) => addPlayerToRoom(room, 'watcher', 'Bob'));
+    const joined = duringNextMove((room) => addPlayerToRoom(room, 'watcher', 'Bob'));
     const { socket, room } = await start();
     await joined();
     await clearBoard(room, socket.id);
@@ -126,9 +126,25 @@ test('someone joining during the first move still takes the clear out of the ran
     expect(clearsRepo.recordClear).not.toHaveBeenCalled();
 });
 
+test('someone joining during the winning move takes the clear out of the rankings', async () => {
+    const { socket, room } = await start();
+    now += 60_000;
+    // Flagged until the end, so no cascade opens it early.
+    const last = cells(room).find((c) => !c.isMine && !c.isOpen);
+    await toggleFlag(last.r, last.c, room, socket.id);
+    for (const { r, c, isMine } of cells(room)) if (!isMine) await openCell(r, c, room, socket.id);
+    await toggleFlag(last.r, last.c, room, socket.id);
+    const joined = duringNextMove(() => addPlayerToRoom(room, 'watcher', 'Bob'));
+    await openCell(last.r, last.c, room, socket.id);
+    await joined();
+    await settle();
+    expect(statsSent()).toHaveLength(1);
+    expect(clearsRepo.recordClear).not.toHaveBeenCalled();
+});
+
 test('a reconnect during the first move is still one player', async () => {
     const back = { id: 'back', data: { user: USER } };
-    const rejoined = duringFirstMove((room) => {
+    const rejoined = duringNextMove((room) => {
         mockSockets.clear();
         mockSockets.set(back.id, back);
         return addPlayerToRoom(room, back.id, 'Ada', 'session-reload-1');
